@@ -1,13 +1,9 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   ArrowDownRight,
   ArrowUpRight,
-  Bell,
   Check,
-  ChevronDown,
-  CircleDollarSign,
   Clock3,
-  Compass,
   ExternalLink,
   Gift,
   Heart,
@@ -15,8 +11,6 @@ import {
   Menu,
   Plus,
   Search,
-  Settings2,
-  ShieldCheck,
   Sparkles,
   Target,
   Wallet,
@@ -46,7 +40,7 @@ const initialItems: HobbyItem[] = [
     price: 32000,
     saved: 18500,
     priority: "High",
-    link: "https://www.sony.co.in/",
+    link: "",
     tint: "from-indigo-500/20 to-violet-500/5",
   },
   {
@@ -57,7 +51,7 @@ const initialItems: HobbyItem[] = [
     price: 8500,
     saved: 6200,
     priority: "Medium",
-    link: "https://www.amazon.in/",
+    link: "",
     tint: "from-orange-500/20 to-amber-500/5",
   },
   {
@@ -68,7 +62,7 @@ const initialItems: HobbyItem[] = [
     price: 4500,
     saved: 4500,
     priority: "High",
-    link: "https://www.amazon.in/",
+    link: "",
     tint: "from-cyan-500/20 to-blue-500/5",
   },
 ];
@@ -102,8 +96,8 @@ const copy = {
     activity: "Recent activity",
     activityText: "Your journey starts here",
     activityHint: "Record a saving to see it in your activity.",
-    monthGoal: "Monthly savings goal",
-    monthCaption: "Your personal savings target",
+    monthGoal: "Wishlist savings",
+    monthCaption: "Progress across your wishlist",
     available: "Available to allocate",
     connected: "API connection",
     checking: "Checking API…",
@@ -148,7 +142,7 @@ const copy = {
     activity: "সাম্প্রতিক কার্যকলাপ",
     activityText: "তোমার যাত্রা এখানেই শুরু",
     activityHint: "সঞ্চয় যোগ করলে এখানে তার বিবরণ দেখাবে।",
-    monthGoal: "মাসিক সঞ্চয়ের লক্ষ্য",
+    monthGoal: "উইশলিস্ট সঞ্চয়",
     monthCaption: "তোমার ব্যক্তিগত সঞ্চয়ের পরিকল্পনা",
     available: "বরাদ্দ করা যায়",
     connected: "API সংযোগ",
@@ -168,68 +162,89 @@ const copy = {
   },
 } satisfies Record<Language, Record<string, string>>;
 
-const currencies = [
-  { code: "INR", symbol: "₹", label: "Indian Rupee" },
-  { code: "BDT", symbol: "৳", label: "Bangladeshi Taka" },
-  { code: "USD", symbol: "$", label: "US Dollar" },
-  { code: "EUR", symbol: "€", label: "Euro" },
-  { code: "GBP", symbol: "£", label: "British Pound" },
-];
+const categoryNames: Record<string, string> = {
+  Photography: "ফটোগ্রাফি",
+  Music: "সংগীত",
+  Gaming: "গেমিং",
+  Technology: "প্রযুক্তি",
+  Other: "অন্যান্য",
+};
+
+const storageKey = "hobbyfund-v1";
+
+function readWorkspace(): { items: HobbyItem[]; language: Language } {
+  try {
+    const saved = localStorage.getItem(storageKey);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (Array.isArray(parsed?.items) && ["en", "bn"].includes(parsed.language)) return parsed;
+    }
+  } catch {
+    return { items: initialItems, language: "en" };
+  }
+  return { items: initialItems, language: "en" };
+}
 
 function App() {
-  const [language, setLanguage] = useState<Language>("en");
-  const [currency, setCurrency] = useState("INR");
-  const [items, setItems] = useState(initialItems);
+  const [workspace] = useState(readWorkspace);
+  const [language, setLanguage] = useState(workspace.language);
+  const [items, setItems] = useState(workspace.items);
+  const currency = "INR";
+  const [editing, setEditing] = useState<HobbyItem | null>(null);
+  const [newSaved, setNewSaved] = useState("0");
+  const [newLink, setNewLink] = useState("");
+  const [storageError, setStorageError] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
   const [search, setSearch] = useState("");
   const [showAdd, setShowAdd] = useState(false);
   const [mobileMenu, setMobileMenu] = useState(false);
   const [newName, setNewName] = useState("");
   const [newPrice, setNewPrice] = useState("");
   const [newCategory, setNewCategory] = useState("Photography");
-  const [apiStatus, setApiStatus] = useState<"checking" | "online" | "offline">(
-    "checking",
-  );
-
   const t = copy[language];
+  const bn = language === "bn";
 
   useEffect(() => {
-    const controller = new AbortController();
+    document.documentElement.lang = language;
+    try {
+      localStorage.setItem(storageKey, JSON.stringify({ items, language }));
+      setStorageError(false);
+    } catch {
+      setStorageError(true);
+    }
+  }, [items, language]);
 
-    fetch("http://127.0.0.1:8001/api/health/", {
-      signal: controller.signal,
-    })
-      .then(async (response) => {
-        if (!response.ok) throw new Error("API unavailable");
-        const result = await response.json();
-        if (result.database !== "ok") throw new Error("Database unavailable");
-        setApiStatus("online");
-      })
-      .catch((error: unknown) => {
-        if (error instanceof Error && error.name === "AbortError") return;
-        setApiStatus("offline");
-      });
+  useEffect(() => {
+    if (showAdd) dialog.current?.showModal();
+  }, [showAdd]);
 
-    return () => controller.abort();
-  }, []);
+  function openForm(item: HobbyItem | null = null) {
+    setEditing(item);
+    setNewName(item?.name ?? "");
+    setNewPrice(item ? String(item.price) : "");
+    setNewSaved(item ? String(item.saved) : "0");
+    setNewCategory(item?.category ?? "Photography");
+    setNewLink(item?.link ?? "");
+    setShowAdd(true);
+  }
 
   const formatMoney = (amount: number) =>
     new Intl.NumberFormat(language === "bn" ? "bn-BD" : "en-IN", {
       style: "currency",
       currency,
-      maximumFractionDigits: 0,
+      minimumFractionDigits: 0,
     }).format(amount);
 
-  const totalSaved = items.reduce((sum, item) => sum + item.saved, 0);
-  const totalTarget = items.reduce((sum, item) => sum + item.price, 0);
+  const totalSaved = items.reduce((sum, item) => sum + Math.round(item.saved * 100), 0) / 100;
+  const totalTarget = items.reduce((sum, item) => sum + Math.round(item.price * 100), 0) / 100;
   const readyItems = items.filter((item) => item.saved >= item.price);
-  const remaining = Math.max(0, totalTarget - totalSaved);
-  const overallProgress =
-    totalTarget > 0 ? Math.min(100, (totalSaved / totalTarget) * 100) : 0;
+  const remaining = items.reduce((sum, item) => sum + Math.max(0, Math.round((item.price - item.saved) * 100)), 0) / 100;
+  const overallProgress = totalTarget > 0 ? ((totalTarget - remaining) / totalTarget) * 100 : 0;
 
   const filteredItems = useMemo(
     () =>
       items.filter((item) =>
-        `${item.name} ${item.category}`
+        `${item.name} ${item.category} ${categoryNames[item.category] ?? ""}`
           .toLowerCase()
           .includes(search.toLowerCase()),
       ),
@@ -250,111 +265,79 @@ function App() {
       Other: "✨",
     };
 
-    setItems((current) => [
-      ...current,
-      {
-        id: Date.now(),
-        name: newName.trim(),
-        category: newCategory,
-        emoji: emojiByCategory[newCategory] ?? "✨",
-        price,
-        saved: 0,
-        priority: "Medium",
-        link: "https://www.google.com/search",
-        tint: "from-violet-500/20 to-indigo-500/5",
-      },
-    ]);
+    const saved = Number(newSaved);
+    const link = newLink.trim();
+    if (!Number.isFinite(saved) || saved < 0 || (link && !/^https?:\/\//i.test(link))) return;
 
-    setNewName("");
-    setNewPrice("");
-    setShowAdd(false);
+    const item: HobbyItem = {
+      id: editing?.id ?? Math.max(0, ...items.map(({ id }) => id)) + 1,
+      name: newName.trim(),
+      category: newCategory,
+      emoji: emojiByCategory[newCategory] ?? "✨",
+      price,
+      saved,
+      priority: editing?.priority ?? "Medium",
+      link,
+      tint: editing?.tint ?? "from-violet-500/20 to-indigo-500/5",
+    };
+    setItems((current) => editing
+      ? current.map((entry) => entry.id === editing.id ? item : entry)
+      : [...current, item]);
+    dialog.current?.close();
   }
 
   const navItems = [
-    { label: t.overview, icon: LayoutDashboard },
-    { label: t.hobbies, icon: Heart },
-    { label: t.wishlist, icon: Gift },
-    { label: t.savings, icon: Wallet },
-    { label: t.analytics, icon: Compass },
+    { label: t.overview, icon: LayoutDashboard, target: "overview" },
+    { label: t.wishlist, icon: Gift, target: "wishlist" },
+    { label: t.savings, icon: Wallet, target: "savings" },
   ];
 
   return (
     <div className="min-h-screen text-[#f4f4f8]">
       {mobileMenu && (
         <button
-          aria-label="Close navigation"
+          aria-label={bn ? "মেনু বন্ধ করুন" : "Close navigation"}
           className="fixed inset-0 z-30 bg-black/60 lg:hidden"
           onClick={() => setMobileMenu(false)}
         />
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-[252px] flex-col border-r border-white/[0.07] bg-[#0d0f18] px-5 py-6 transition-transform lg:translate-x-0 ${
-          mobileMenu ? "translate-x-0" : "-translate-x-full"
+        className={`fixed inset-y-0 left-0 z-40 flex w-[252px] flex-col border-r border-white/[0.07] bg-[#0d0f18] px-5 py-6 transition-transform lg:visible lg:translate-x-0 ${
+          mobileMenu ? "visible translate-x-0" : "invisible -translate-x-full"
         }`}
       >
         <a href="#" className="mb-10 flex items-center gap-3">
-          <div className="accent-gradient flex h-10 w-10 items-center justify-center rounded-xl shadow-lg shadow-violet-900/30">
-            <Heart size={21} fill="white" strokeWidth={1.8} />
-          </div>
+          <img src="/favicon.svg" width="40" height="40" alt="" />
           <div>
             <div className="text-lg font-bold tracking-tight">
               Hobby<span className="text-violet-400">Fund</span>
             </div>
             <div className="text-[10px] uppercase tracking-[0.2em] text-[#777b91]">
-              Dream it. Save it.
+              {bn ? "স্বপ্ন দেখুন। সঞ্চয় করুন।" : "Dream it. Save it."}
             </div>
           </div>
         </a>
 
         <div className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#777b91]">
-          WORKSPACE
+          {bn ? "কর্মক্ষেত্র" : "WORKSPACE"}
         </div>
         <nav className="space-y-1">
-          {navItems.map(({ label, icon: Icon }, index) => (
-            <button
-              key={label}
-              onClick={() => {
-                setMobileMenu(false);
-                if (index === 2) {
-                  document
-                    .getElementById("wishlist")
-                    ?.scrollIntoView({ behavior: "smooth" });
-                } else if (index === 0) {
-                  window.scrollTo({ top: 0, behavior: "smooth" });
-                }
-              }}
-              className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm transition ${
-                index === 0
-                  ? "bg-violet-500/15 font-medium text-violet-300 ring-1 ring-violet-400/15"
-                  : "text-[#9a9caf] hover:bg-white/[0.04] hover:text-white"
-              }`}
-            >
-              <Icon size={18} />
-              {label}
-              {index === 2 && (
-                <span className="ml-auto rounded-md bg-white/[0.07] px-2 py-0.5 text-xs">
-                  {items.length}
-                </span>
-              )}
-            </button>
+          {navItems.map(({ label, icon: Icon, target }) => (
+            <a key={target} href={`#${target}`} onClick={() => setMobileMenu(false)}
+              className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-[#c5c5d2] hover:bg-white/[0.06]">
+              <Icon size={18} /> {label}
+            </a>
           ))}
         </nav>
-
-        <div className="mb-3 mt-9 px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#777b91]">
-          PREFERENCES
-        </div>
-        <button className="flex items-center gap-3 rounded-xl px-3 py-3 text-left text-sm text-[#9a9caf] hover:bg-white/[0.04]">
-          <Settings2 size={18} /> {t.settings}
-        </button>
 
         <div className="mt-auto rounded-2xl border border-violet-400/15 bg-gradient-to-br from-violet-500/[0.12] to-indigo-500/[0.04] p-4">
           <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-xl bg-violet-500/15 text-violet-300">
             <Sparkles size={19} />
           </div>
-          <div className="text-sm font-semibold">Every dream counts.</div>
+          <div className="text-sm font-semibold">{bn ? "প্রতিটি স্বপ্ন গুরুত্বপূর্ণ।" : "Every dream counts."}</div>
           <p className="mt-1 text-xs leading-5 text-[#9a9caf]">
-            Your next favourite thing is one goal away.
+            {bn ? "আপনার পছন্দের জিনিসের জন্য সঞ্চয় করুন।" : "Save toward your next favourite thing."}
           </p>
           <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-white/[0.08]">
             <div
@@ -368,67 +351,34 @@ function App() {
           </div>
         </div>
 
-        <div className="mt-5 flex items-center gap-3 border-t border-white/[0.07] pt-5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-violet-400 to-indigo-600 text-sm font-semibold">
-            H
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="text-sm font-medium">Hobby Explorer</div>
-            <div className="text-xs text-[#777b91]">Local preview</div>
-          </div>
-          <ChevronDown size={16} className="text-[#777b91]" />
-        </div>
       </aside>
 
-      <main className="min-h-screen lg:ml-[252px]">
+      <main id="overview" className="min-h-screen lg:ml-[252px]">
         <header className="sticky top-0 z-20 flex h-[70px] items-center justify-between border-b border-white/[0.07] bg-[#090b12]/85 px-5 backdrop-blur-xl sm:px-8">
           <div className="flex items-center gap-3">
             <button
-              aria-label="Open navigation"
+              aria-label={bn ? "মেনু খুলুন" : "Open navigation"}
               className="rounded-lg p-2 text-[#a3a5b7] hover:bg-white/[0.06] lg:hidden"
               onClick={() => setMobileMenu(true)}
             >
               <Menu size={20} />
             </button>
             <div className="hidden items-center gap-2 text-sm text-[#777b91] sm:flex">
-              Workspace <span>/</span>
+              {bn ? "কর্মক্ষেত্র" : "Workspace"} <span>/</span>
               <span className="text-white">{t.overview}</span>
             </div>
-            <span className="text-sm font-medium sm:hidden">HobbyFund</span>
+            <span className="flex items-center gap-2 text-sm font-medium sm:hidden"><img src="/favicon.svg" width="28" height="28" alt="" />HobbyFund</span>
           </div>
 
           <div className="flex items-center gap-2 sm:gap-4">
-            <label className="flex items-center gap-2 rounded-xl border border-white/[0.09] bg-white/[0.025] px-2 py-2 sm:px-3">
-              <CircleDollarSign size={15} className="text-violet-300" />
-              <span className="sr-only">{t.currency}</span>
-              <select
-                aria-label={t.currency}
-                value={currency}
-                onChange={(event) => setCurrency(event.target.value)}
-                className="max-w-[86px] bg-transparent text-xs text-white outline-none sm:max-w-none"
-              >
-                {currencies.map((c) => (
-                  <option className="bg-[#151522]" key={c.code} value={c.code}>
-                    {c.code}
-                  </option>
-                ))}
-              </select>
-            </label>
             <button
-              aria-label="Toggle language"
+              lang={bn ? "en" : "bn"}
               onClick={() =>
                 setLanguage((current) => (current === "en" ? "bn" : "en"))
               }
               className="rounded-xl border border-white/[0.09] px-3 py-2 text-xs font-semibold text-[#d7d5e8] hover:bg-white/[0.05]"
             >
               {language === "en" ? "বাংলা" : "English"}
-            </button>
-            <button
-              aria-label="Notifications"
-              className="relative rounded-xl border border-white/[0.09] p-2.5 text-[#a3a5b7] hover:bg-white/[0.05]"
-            >
-              <Bell size={17} />
-              <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-violet-400" />
             </button>
           </div>
         </header>
@@ -437,7 +387,7 @@ function App() {
           <section className="fade-in flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
             <div>
               <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-violet-400/20 bg-violet-400/[0.07] px-3 py-1.5 text-xs text-violet-300">
-                <Sparkles size={13} /> YOUR PERSONAL DREAM SPACE
+                <Sparkles size={13} /> {bn ? "আপনার স্বপ্নের পরিকল্পনা" : "YOUR PERSONAL DREAM SPACE"}
               </div>
               <h1 className="max-w-3xl text-2xl font-semibold leading-tight tracking-tight sm:text-3xl lg:text-[38px]">
                 {t.welcome}
@@ -447,7 +397,7 @@ function App() {
               </p>
             </div>
             <button
-              onClick={() => setShowAdd(true)}
+              onClick={() => openForm()}
               className="accent-gradient inline-flex shrink-0 items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-violet-950/30 transition hover:-translate-y-0.5 hover:brightness-110"
             >
               <Plus size={17} /> {t.addItem}
@@ -458,7 +408,7 @@ function App() {
             <StatCard
               title={t.totalSaved}
               value={formatMoney(totalSaved)}
-              subtitle="Across your demo goals"
+              subtitle={bn ? "সব লক্ষ্য মিলিয়ে" : "Across your wishlist goals"}
               icon={<Wallet size={19} />}
               color="violet"
               trend={<ArrowUpRight size={15} />}
@@ -466,7 +416,7 @@ function App() {
             <StatCard
               title={t.goals}
               value={String(items.length)}
-              subtitle="Items in your wishlist"
+              subtitle={bn ? "আপনার উইশলিস্টের আইটেম" : "Items in your wishlist"}
               icon={<Target size={19} />}
               color="blue"
               trend={<Heart size={15} />}
@@ -474,7 +424,7 @@ function App() {
             <StatCard
               title={t.ready}
               value={String(readyItems.length)}
-              subtitle="Goals fully funded"
+              subtitle={bn ? "পূর্ণ অর্থায়িত লক্ষ্য" : "Goals fully funded"}
               icon={<Check size={19} />}
               color="green"
               trend={<ArrowUpRight size={15} />}
@@ -482,14 +432,14 @@ function App() {
             <StatCard
               title={t.remaining}
               value={formatMoney(remaining)}
-              subtitle="Across the listed targets"
+              subtitle={bn ? "তালিকাভুক্ত লক্ষ্যগুলির জন্য" : "Across the listed targets"}
               icon={<Clock3 size={19} />}
               color="orange"
               trend={<ArrowDownRight size={15} />}
             />
           </section>
 
-          <section className="grid grid-cols-1 gap-5 xl:grid-cols-[1.6fr_1fr]">
+          <section id="savings" className="scroll-mt-24 grid grid-cols-1 gap-5 xl:grid-cols-[1.6fr_1fr]">
             <div className="panel rounded-2xl p-5 sm:p-6">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
@@ -527,7 +477,7 @@ function App() {
 
               <div className="mt-6 grid grid-cols-2 gap-3">
                 <div className="rounded-xl border border-white/[0.06] bg-white/[0.025] p-3">
-                  <div className="text-xs text-[#9699ab]">{t.available}</div>
+                  <div className="text-xs text-[#9699ab]">{t.totalSaved}</div>
                   <div className="mt-2 text-lg font-semibold">
                     {formatMoney(totalSaved)}
                   </div>
@@ -540,45 +490,35 @@ function App() {
                 </div>
               </div>
               <p className="mt-4 text-[11px] leading-5 text-[#777b91]">
-                {t.preview}. Currency selection changes formatting only; live
-                foreign-exchange conversion will be implemented separately.
+                {bn ? "আপনার পরিবর্তন এই ব্রাউজারে সংরক্ষিত থাকে।" : "Your changes are saved in this browser."}
               </p>
             </div>
 
-            <div className="panel flex flex-col rounded-2xl p-5 sm:p-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="text-sm font-semibold">{t.activity}</div>
-                  <div className="mt-1 text-xs text-[#9699ab]">
-                    Your savings timeline
-                  </div>
-                </div>
-                <div className="rounded-xl bg-violet-400/10 p-2.5 text-violet-300">
-                  <Clock3 size={18} />
-                </div>
-              </div>
-
-              <div className="flex flex-1 flex-col items-center justify-center py-7 text-center">
-                <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-white/[0.07] bg-white/[0.025] text-violet-300">
-                  <Sparkles size={24} />
-                </div>
-                <div className="mt-4 text-sm font-medium">{t.activityText}</div>
-                <p className="mt-2 max-w-[240px] text-xs leading-5 text-[#9699ab]">
-                  {t.activityHint}
-                </p>
-              </div>
+            <div className="panel rounded-2xl p-5 sm:p-6">
+              <h2 className="mb-4 text-sm font-semibold">{bn ? "আইটেম অনুযায়ী সঞ্চয়" : "Savings by item"}</h2>
+              {items.length ? (
+                <ul className="space-y-2">
+                  {items.map((item) => (
+                    <li key={item.id} className="flex justify-between gap-3 text-sm">
+                      <button className="min-w-0 truncate text-left text-violet-300" onClick={() => openForm(item)}>{item.name}</button>
+                      <span className="shrink-0">{formatMoney(item.saved)}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="text-sm text-[#9699ab]">{t.noResults}</p>}
             </div>
           </section>
 
           <section id="wishlist" className="scroll-mt-24 space-y-4">
             <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
               <div>
-                <div className="text-lg font-semibold">{t.collection}</div>
+                <h2 className="text-lg font-semibold">{t.collection}</h2>
                 <p className="mt-1 text-xs text-[#9699ab]">{t.allItems}</p>
               </div>
               <label className="flex max-w-full items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.025] px-3 py-2.5 sm:w-[260px]">
                 <Search size={16} className="shrink-0 text-[#777b91]" />
                 <input
+                  aria-label={t.search}
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
                   placeholder={t.search}
@@ -586,7 +526,7 @@ function App() {
                 />
                 {search && (
                   <button
-                    aria-label="Clear search"
+                    aria-label={bn ? "অনুসন্ধান মুছুন" : "Clear search"}
                     onClick={() => setSearch("")}
                     className="text-[#777b91]"
                   >
@@ -608,7 +548,7 @@ function App() {
                     item={item}
                     currency={currency}
                     language={language}
-                    onBuy={() => window.open(item.link, "_blank", "noopener,noreferrer")}
+                    onEdit={() => openForm(item)}
                   />
                 ))}
               </div>
@@ -616,51 +556,27 @@ function App() {
           </section>
 
           <footer className="flex flex-col justify-between gap-3 border-t border-white/[0.07] py-5 text-xs text-[#777b91] sm:flex-row sm:items-center">
-            <span>© 2026 HobbyFund · Dream it. Save it.</span>
-            <span className="flex items-center gap-2">
-              <span
-                className={`h-2 w-2 rounded-full ${
-                  apiStatus === "online"
-                    ? "bg-emerald-400"
-                    : apiStatus === "offline"
-                      ? "bg-rose-400"
-                      : "animate-pulse bg-amber-300"
-                }`}
-              />
-              {t.connected}:{" "}
-              {apiStatus === "online"
-                ? t.online
-                : apiStatus === "offline"
-                  ? t.offline
-                  : t.checking}
-              {apiStatus === "online" && <ShieldCheck size={14} />}
-            </span>
+            <span>© 2026 HobbyFund · {bn ? "স্বপ্ন দেখুন। সঞ্চয় করুন।" : "Dream it. Save it."}</span>
+            {storageError && <p role="alert">{bn ? "পরিবর্তন সংরক্ষণ করা যায়নি।" : "Changes could not be saved in this browser."}</p>}
           </footer>
         </div>
       </main>
 
       {showAdd && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setShowAdd(false);
-          }}
-        >
+        <dialog ref={dialog} aria-labelledby="item-form-title" onClose={() => setShowAdd(false)}
+          className="panel m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-md overflow-auto rounded-2xl p-6 text-white backdrop:bg-black/70">
           <form
             onSubmit={addItem}
-            className="panel w-full max-w-md rounded-2xl p-6 shadow-2xl"
+            className="w-full"
           >
             <div className="mb-5 flex items-center justify-between">
               <div>
-                <h2 className="text-lg font-semibold">{t.addTitle}</h2>
-                <p className="mt-1 text-xs text-[#9699ab]">
-                  Preview only — persistence comes in a later phase.
-                </p>
+                <h2 id="item-form-title" className="text-lg font-semibold">{editing ? (bn ? "আইটেম সম্পাদনা" : "Edit wishlist item") : t.addTitle}</h2>
               </div>
               <button
                 type="button"
-                aria-label="Close form"
-                onClick={() => setShowAdd(false)}
+                aria-label={bn ? "ফর্ম বন্ধ করুন" : "Close form"}
+                onClick={() => dialog.current?.close()}
                 className="rounded-lg p-2 text-[#9699ab] hover:bg-white/[0.06]"
               >
                 <X size={18} />
@@ -675,7 +591,7 @@ function App() {
                 maxLength={120}
                 value={newName}
                 onChange={(event) => setNewName(event.target.value)}
-                placeholder="e.g. Mechanical keyboard"
+                placeholder={bn ? "যেমন, মেকানিক্যাল কীবোর্ড" : "e.g. Mechanical keyboard"}
                 className="w-full rounded-xl border border-white/[0.1] bg-black/20 px-3 py-3 outline-none focus:border-violet-400"
               />
             </label>
@@ -685,6 +601,7 @@ function App() {
               <input
                 required
                 min="0.01"
+                max="1000000000000"
                 step="0.01"
                 type="number"
                 value={newPrice}
@@ -703,16 +620,33 @@ function App() {
               >
                 {["Photography", "Music", "Gaming", "Technology", "Other"].map(
                   (category) => (
-                    <option key={category}>{category}</option>
+                    <option key={category} value={category}>{bn ? categoryNames[category] : category}</option>
                   ),
                 )}
               </select>
             </label>
 
+            <label className="mb-4 block text-sm">
+              {bn ? "জমা হয়েছে" : "Saved amount"}
+              <input type="number" min="0" max="1000000000000" step="0.01" required value={newSaved}
+                onChange={(event) => setNewSaved(event.target.value)}
+                className="mt-2 w-full rounded-xl border border-white/10 bg-black/20 p-3" />
+            </label>
+            <label className="mb-6 block text-sm">
+              {bn ? "পণ্যের লিংক (ঐচ্ছিক)" : "Product link (optional)"}
+              <input type="url" pattern="https?://.+" value={newLink} onChange={(event) => setNewLink(event.target.value)}
+                className="mt-2 w-full rounded-xl border border-white/10 bg-black/20 p-3" />
+            </label>
+            {editing && <button type="button" className="mb-4 text-sm text-rose-300" onClick={() => {
+              if (window.confirm(bn ? "আইটেমটি মুছে ফেলবেন?" : "Delete this wishlist item?")) {
+                setItems((current) => current.filter(({ id }) => id !== editing.id));
+                dialog.current?.close();
+              }
+            }}>{bn ? "মুছুন" : "Delete item"}</button>}
             <div className="flex gap-3">
               <button
                 type="button"
-                onClick={() => setShowAdd(false)}
+                onClick={() => dialog.current?.close()}
                 className="flex-1 rounded-xl border border-white/[0.1] px-4 py-3 text-sm text-[#c5c5d2] hover:bg-white/[0.04]"
               >
                 {t.cancel}
@@ -721,11 +655,11 @@ function App() {
                 type="submit"
                 className="accent-gradient flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold"
               >
-                <Plus size={16} /> {t.add}
+                <Plus size={16} /> {editing ? (bn ? "সংরক্ষণ" : "Save changes") : t.add}
               </button>
             </div>
           </form>
-        </div>
+        </dialog>
       )}
     </div>
   );
@@ -774,18 +708,18 @@ function WishlistCard({
   item,
   currency,
   language,
-  onBuy,
+  onEdit,
 }: {
   item: HobbyItem;
   currency: string;
   language: Language;
-  onBuy: () => void;
+  onEdit: () => void;
 }) {
   const money = (amount: number) =>
     new Intl.NumberFormat(language === "bn" ? "bn-BD" : "en-IN", {
       style: "currency",
       currency,
-      maximumFractionDigits: 0,
+      minimumFractionDigits: 0,
     }).format(amount);
 
   const funded = Math.min(100, (item.saved / item.price) * 100);
@@ -805,7 +739,7 @@ function WishlistCard({
           {item.emoji}
         </div>
         <span className="absolute left-4 top-4 rounded-lg border border-white/[0.08] bg-[#10111b]/75 px-2.5 py-1.5 text-[10px] text-[#d0cee1] backdrop-blur">
-          {item.category}
+          {language === "bn" ? categoryNames[item.category] : item.category}
         </span>
         <span
           className={`absolute right-4 top-4 rounded-lg px-2.5 py-1.5 text-[10px] ${
@@ -842,7 +776,7 @@ function WishlistCard({
         </div>
 
         <div className="mt-2 flex items-center justify-between text-[10px] text-[#9699ab]">
-          <span>{Math.round(funded)}% funded</span>
+          <span>{Math.round(funded)}% {language === "bn" ? "সঞ্চিত" : "funded"}</span>
           <span>
             {ready ? labels.ready : money(Math.max(0, item.price - item.saved))}
           </span>
@@ -861,12 +795,15 @@ function WishlistCard({
                 : item.priority}
             </span>
           </div>
-          <button
-            onClick={onBuy}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] px-3 py-2 text-xs font-medium text-[#dedceb] transition hover:border-violet-400/30 hover:bg-violet-400/[0.08]"
-          >
-            {labels.buy} <ExternalLink size={12} />
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button onClick={onEdit} className="rounded-lg border border-white/10 px-3 py-2 text-xs">
+              {language === "bn" ? "সম্পাদনা" : "Edit"}
+            </button>
+            {item.link && <a href={item.link} target="_blank" rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-2 text-xs">
+              {labels.buy} <ExternalLink size={12} />
+            </a>}
+          </div>
         </div>
       </div>
     </article>
