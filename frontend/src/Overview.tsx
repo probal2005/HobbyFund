@@ -151,7 +151,7 @@ export default function Overview({ items, accounts, onDeposit, language, money, 
               <li key={item.id} className="flex items-center gap-3 py-4">
                 <span aria-hidden="true" className="dashboard-icon dashboard-icon--lilac">{item.emoji}</span>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{item.name}</p>
+                  <Link className="dashboard-link block truncate" to={`/wishlist?goal=${item.id}`}>{item.name}</Link>
                   <progress className="dashboard-goal-progress mt-2" value={Math.min(item.saved, item.price)} max={item.price}
                     aria-label={`${item.name} ${t("funding progress", "সঞ্চয়ের অগ্রগতি")}`} />
                 </div>
@@ -172,7 +172,7 @@ export default function Overview({ items, accounts, onDeposit, language, money, 
               <li key={`${entry.item.id}-${entry.id}`} className="flex items-center gap-3 py-4">
                 <span aria-hidden="true" className="dashboard-icon dashboard-icon--mint"><Wallet size={16} /></span>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{entry.item.name}</p>
+                  <Link className="dashboard-link block truncate" to={`/savings?goal=${entry.item.id}`}>{entry.item.name}</Link>
                   <time className="text-xs text-[#acafc3]" dateTime={entry.date}>{entry.date}</time>
                 </div>
                 <strong className="break-all text-right text-sm text-emerald-200">+{money(entry.amount)}</strong>

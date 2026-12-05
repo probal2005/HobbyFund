@@ -70,7 +70,7 @@ export default function GoalHistory({ item, bengali, initialMode, accountFunding
         <div className="mb-4 rounded-lg bg-white/5 p-3 text-sm">
           <p>{t("Reserved from accounts", "অ্যাকাউন্ট থেকে বরাদ্দ")} <strong>{money(accountFunding.reserved / 100)}</strong></p>
           <p>{t("Spent from accounts", "অ্যাকাউন্ট থেকে ব্যয়")} <strong>{money(accountFunding.spent / 100)}</strong></p>
-          <Link to="/accounts" className="dashboard-link mt-2" onClick={onClose}>{t("Manage account allocations", "অ্যাকাউন্টের বরাদ্দ পরিচালনা করুন")}</Link>
+          <Link to={`/accounts?goal=${item.id}`} className="dashboard-link mt-2" onClick={onClose}>{t("Manage account allocations", "অ্যাকাউন্টের বরাদ্দ পরিচালনা করুন")}</Link>
         </div>
       )}
       {priceDifference !== null && !savings && <p className="mb-4 text-sm text-violet-200">{t("Latest price change", "সর্বশেষ মূল্য পরিবর্তন")} {priceDifference > 0 ? "+" : ""}{money(priceDifference)}</p>}

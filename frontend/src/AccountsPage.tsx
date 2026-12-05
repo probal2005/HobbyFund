@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import { Download, Landmark } from "lucide-react";
 import { accountLimit, accountTypes, amountToPaise, fundingByGoal, ledgerFor, ledgerLimit, statementCsv, transactionKinds, transactionLimit, type AccountType, type SavingsAccount, type Transaction, type TransactionKind } from "./accounts";
 import { calendarDate, cents, statusOf, type HobbyItem, type Language } from "./planner";
@@ -6,6 +7,7 @@ import { downloadFile } from "./PlannerPanel";
 
 type Props = {
   accounts: SavingsAccount[];
+  goalId?: number;
   items: HobbyItem[];
   language: Language;
   money: (value: number) => string;
@@ -13,15 +15,22 @@ type Props = {
   onRecord: (accountId: string, entry: Transaction) => void;
 };
 
-export default function AccountsPage({ accounts, items, language, money, onCreate, onRecord }: Props) {
+export default function AccountsPage({ accounts, goalId, items, language, money, onCreate, onRecord }: Props) {
   const t = (en: string, bn: string) => language === "bn" ? bn : en;
-  const [selected, setSelected] = useState("");
-  const [kind, setKind] = useState<TransactionKind>("deposit");
+  const linkedGoal = items.find((item) => item.id === goalId);
+  const funding = fundingByGoal(accounts);
+  const existingFunding = goalId === undefined ? undefined : funding.get(goalId);
+  const canReserve = linkedGoal && statusOf(linkedGoal) === "active" &&
+    cents(linkedGoal.price) > cents(linkedGoal.saved) + (existingFunding?.reserved ?? 0) + (existingFunding?.spent ?? 0);
+  const [kind, setKind] = useState<TransactionKind>(() => canReserve ? "reserve" : existingFunding?.reserved ? "release" : "deposit");
+  const [selected, setSelected] = useState(() => accounts.find((account) => {
+    const ledger = ledgerFor(account);
+    return kind === "reserve" ? ledger.available > 0 : goalId !== undefined && (ledger.allocations.get(goalId) ?? 0) > 0;
+  })?.id ?? "");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const account = accounts.find(({ id }) => id === selected) ?? accounts[0];
   const ledger = account ? ledgerFor(account) : null;
-  const funding = fundingByGoal(accounts);
   const linked = kind === "reserve" || kind === "release" || kind === "purchase";
   const goals = items.filter((item) => kind === "reserve"
     ? statusOf(item) === "active" && cents(item.price) > cents(item.saved) + (funding.get(item.id)?.reserved ?? 0) + (funding.get(item.id)?.spent ?? 0)
@@ -85,6 +94,15 @@ export default function AccountsPage({ accounts, items, language, money, onCreat
         <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{t("Savings accounts", "সঞ্চয় অ্যাকাউন্ট")}</h1>
         <p className="mt-2 text-sm leading-6 text-[#acafc3]">{t("Track your money manually and reserve it for wishlist products.", "টাকার হিসাব রাখুন এবং উইশলিস্টের পণ্যের জন্য বরাদ্দ করুন।")}</p>
       </div>
+      {linkedGoal && <div className="panel flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl p-4 text-sm">
+        <strong className="break-words">{linkedGoal.name}</strong>
+        <Link className="dashboard-link" to={`/wishlist?goal=${linkedGoal.id}`}>{t("View product", "পণ্য দেখুন")}</Link>
+        <Link className="dashboard-link" to={`/savings?goal=${linkedGoal.id}`}>{t("View savings", "সঞ্চয় দেখুন")}</Link>
+        <Link className="dashboard-link" to="/accounts">{t("All accounts", "সব অ্যাকাউন্ট")}</Link>
+        {account && canReserve && kind !== "reserve" && <button className="planner-button" onClick={() => { setKind("reserve"); setError(""); setMessage(""); }}>
+          {t("Allocate to this product", "এই পণ্যের জন্য বরাদ্দ")}
+        </button>}
+      </div>}
       <div className="grid gap-4 xl:grid-cols-[1fr_1.5fr]">
         <section className="panel rounded-2xl p-5">
           <h2 className="flex items-center gap-2 text-lg font-semibold"><Landmark aria-hidden="true" size={19} />{t("Create account", "অ্যাকাউন্ট তৈরি করুন")}</h2>
@@ -129,7 +147,7 @@ export default function AccountsPage({ accounts, items, language, money, onCreat
               <input className="planner-input" name="amount" inputMode="decimal" required type="number" min="0.01" step="0.01" max={ledgerLimit / 100} />
             </label>
             {linked && <label className="text-sm">{t("Wishlist product", "উইশলিস্টের পণ্য")}
-              <select key={kind} className="planner-input" name="goal" required defaultValue="">
+              <select key={kind} className="planner-input" name="goal" required defaultValue={goals.some((goal) => goal.id === goalId) ? String(goalId) : ""}>
                 <option value="">{t("Choose a product", "পণ্য বাছুন")}</option>
                 {goals.map((goal) => <option key={goal.id} value={goal.id}>{goal.name}</option>)}
               </select>
@@ -157,7 +175,9 @@ export default function AccountsPage({ accounts, items, language, money, onCreat
               <tbody className="divide-y divide-white/10">
                 {[...ledger.rows].reverse().map(({ entry, deposit, withdrawal, balance, reserved, available }) => <tr key={entry.id}>
                   <td className="px-3 py-3"><time dateTime={entry.date}>{entry.date}</time></td>
-                  <td className="max-w-56 whitespace-normal break-words px-3 py-3">{labels[entry.kind]}{entry.goalName && <span className="block text-xs text-[#acafc3]">{entry.goalName}</span>}{entry.note && <span className="block text-xs text-[#acafc3]">{entry.note}</span>}</td>
+                  <td className="max-w-56 whitespace-normal break-words px-3 py-3">{labels[entry.kind]}{entry.goalName && (items.some(({ id }) => id === entry.goalId)
+                    ? <Link className="dashboard-link block text-xs" to={`/wishlist?goal=${entry.goalId}`}>{entry.goalName}</Link>
+                    : <span className="block text-xs text-[#acafc3]">{entry.goalName}</span>)}{entry.note && <span className="block text-xs text-[#acafc3]">{entry.note}</span>}</td>
                   {[deposit, withdrawal, balance, reserved, available].map((value, index) => <td key={index} className="px-3 py-3">{value || index > 1 ? money(value / 100) : "—"}</td>)}
                 </tr>)}
               </tbody>

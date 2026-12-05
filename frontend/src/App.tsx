@@ -268,14 +268,17 @@ function App() {
       minimumFractionDigits: 0,
     }).format(amount);
 
+  const requestedGoal = Number(new URLSearchParams(location.search).get("goal"));
+  const linkedGoal = fundedItems.find((item) => item.id === requestedGoal);
+  const savingsItems = linkedGoal ? [linkedGoal] : fundedItems;
   const filteredItems = useMemo(
     () =>
-      fundedItems.filter((item) =>
+      linkedGoal ? [linkedGoal] : fundedItems.filter((item) =>
         statusOf(item) === filter && `${item.name} ${item.category} ${categoryNames[item.category] ?? ""}`
           .toLowerCase()
           .includes(search.toLowerCase()),
       ),
-    [fundedItems, search, filter],
+    [fundedItems, search, filter, linkedGoal],
   );
 
   function addItem(event: FormEvent<HTMLFormElement>) {
@@ -489,7 +492,7 @@ function App() {
               <section className="space-y-4">
             <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
               {pageHeading(t.wishlist, bn ? "পছন্দের জিনিস, লক্ষ্যমূল্য এবং অগ্রগতি দেখুন।" : "Manage the items you want and track progress toward each target.")}
-              <label className="flex max-w-full items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.025] px-3 py-2.5 sm:w-[260px]">
+              {!linkedGoal && <label className="flex max-w-full items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.025] px-3 py-2.5 sm:w-[260px]">
                 <Search size={16} className="shrink-0 text-[#777b91]" />
                 <input
                   aria-label={t.search}
@@ -507,14 +510,14 @@ function App() {
                     <X size={14} />
                   </button>
                 )}
-              </label>
+              </label>}
               <button className="dashboard-action shrink-0" onClick={() => openForm()}><Plus size={17} />{t.addItem}</button>
             </div>
 
-            <div role="group" className="flex flex-wrap gap-2" aria-label={bn ? "লক্ষ্যের অবস্থা" : "Goal status filter"}>
+            {linkedGoal ? <Link className="dashboard-link" to="/wishlist">{bn ? "সব পণ্য দেখুন" : "Show all wishlist items"}</Link> : <div role="group" className="flex flex-wrap gap-2" aria-label={bn ? "লক্ষ্যের অবস্থা" : "Goal status filter"}>
               {statuses.map((status) => <button key={status} className="planner-button" aria-pressed={filter === status}
                 onClick={() => setFilter(status)}>{statusNames[status][bn ? 1 : 0]}</button>)}
-            </div>
+            </div>}
             {filteredItems.length === 0 ? (
               <div className="panel rounded-2xl p-10 text-center text-sm text-[#9699ab]">
                 {t.noResults}
@@ -525,6 +528,7 @@ function App() {
                   <WishlistCard
                     key={item.id}
                     item={item}
+                    reservedAmount={(funding.get(item.id)?.reserved ?? 0) / 100}
                     currency={currency}
                     language={language}
                     onEdit={() => openForm(items.find((goal) => goal.id === item.id))}
@@ -540,21 +544,25 @@ function App() {
                 {pageHeading(bn ? "সঞ্চয়" : "Savings", bn ? "সঞ্চয় যোগ করুন এবং প্রতিটি লক্ষ্যের ইতিহাস দেখুন।" : "Record contributions and review the history for any goal.")}
                 <section className="panel rounded-2xl p-5 sm:p-6">
                   <h2 className="text-lg font-semibold">{bn ? "লক্ষ্য অনুযায়ী সঞ্চয়" : "Savings by goal"}</h2>
-                  {fundedItems.length ? <ul className="mt-2 divide-y divide-white/10">
-                    {fundedItems.map((item) => (
+                  {linkedGoal && <Link className="dashboard-link mt-2" to="/savings">{bn ? "সব লক্ষ্য দেখুন" : "Show all savings goals"}</Link>}
+                  {savingsItems.length ? <ul className="mt-2 divide-y divide-white/10">
+                    {savingsItems.map((item) => (
                       <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-4">
                         <div className="min-w-0">
-                          <p className="break-words text-sm font-semibold">{item.emoji} {item.name}</p>
+                          <Link to={`/wishlist?goal=${item.id}`} className="dashboard-link break-words">{item.emoji} {item.name}</Link>
                           <p className="mt-1 break-words text-xs text-[#acafc3]">{statusNames[statusOf(item)][bn ? 1 : 0]} · {formatMoney(item.saved)} / {formatMoney(item.price)}</p>
                         </div>
-                        <button className="planner-button" onClick={() => setHistory({ id: item.id, mode: "savings" })}>{bn ? "সঞ্চয় ও ইতিহাস" : "Contributions & history"}</button>
+                        <div className="flex flex-wrap gap-2">
+                          <button className="planner-button" onClick={() => setHistory({ id: item.id, mode: "savings" })}>{bn ? "সঞ্চয় ও ইতিহাস" : "Contributions & history"}</button>
+                          <Link className="planner-button" to={`/accounts?goal=${item.id}`}>{bn ? "অ্যাকাউন্টের বরাদ্দ" : "Account funding"}</Link>
+                        </div>
                       </li>
                     ))}
                   </ul> : <p className="mt-4 text-sm text-[#acafc3]">{t.noResults} <Link className="dashboard-link" to="/wishlist">{t.wishlist}</Link></p>}
                 </section>
               </div>
             } />
-            <Route path="/accounts" element={<AccountsPage items={items} accounts={accounts} language={language}
+            <Route path="/accounts" element={<AccountsPage key={linkedGoal?.id ?? "all-accounts"} goalId={linkedGoal?.id} items={items} accounts={accounts} language={language}
               money={formatMoney} onCreate={(account) => setAccounts((current) => [...current, account])} onRecord={recordTransaction} />} />
             <Route path="/planner" element={<>
               {pageHeading(bn ? "বাজেট পরিকল্পনা" : "Budget planner", bn ? "সক্রিয় লক্ষ্যগুলোর মধ্যে মাসিক বাজেট ভাগ করুন।" : "Split your monthly budget across the goals you’re working toward.")}
@@ -709,12 +717,14 @@ function App() {
 
 function WishlistCard({
   item,
+  reservedAmount,
   currency,
   language,
   onEdit,
   onHistory,
 }: {
   item: HobbyItem;
+  reservedAmount: number;
   currency: string;
   language: Language;
   onEdit: () => void;
@@ -765,6 +775,9 @@ function WishlistCard({
             <p className="mt-1.5 text-xs text-[#9699ab]">
               {labels.saved}: {money(item.saved)}
             </p>
+            {reservedAmount > 0 && <p className="mt-1 text-xs text-violet-200">
+              {language === "bn" ? "অ্যাকাউন্ট থেকে বরাদ্দ" : "Reserved from accounts"} {money(reservedAmount)}
+            </p>}
           </div>
           <div className="shrink-0 text-right">
             <div className="text-base font-semibold">{money(item.price)}</div>
@@ -793,6 +806,8 @@ function WishlistCard({
         </p>}
         <div className="mt-4 flex flex-wrap gap-2">
           <button className="planner-button planner-primary" onClick={() => onHistory("savings")}>{language === "bn" ? "সঞ্চয় যোগ করুন" : "Add savings"}</button>
+          <Link className="planner-button" to={`/savings?goal=${item.id}`}>{language === "bn" ? "সঞ্চয়ের ইতিহাস" : "Savings history"}</Link>
+          <Link className="planner-button" to={`/accounts?goal=${item.id}`}>{language === "bn" ? "অ্যাকাউন্টের বরাদ্দ" : "Account funding"}</Link>
           <button className="planner-button" onClick={() => onHistory("prices")}>{language === "bn" ? "মূল্যের ইতিহাস" : "Price history"}</button>
         </div>
 

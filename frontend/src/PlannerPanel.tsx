@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useState, type ChangeEvent } from "react";
 import { CalendarClock, Download, Upload, Wallet } from "lucide-react";
 import { addDays, calendarDate, cents, maxAmount, nextReminder, parseWorkspace, remainingFor, statusOf, validAmount, weeklyNeed, type HobbyItem, type Workspace } from "./planner";
@@ -67,7 +68,7 @@ export default function PlannerPanel({ workspace, money, onBudget, onChangeGoal 
           const months = allocation > 0 ? Math.ceil(cents(remainingFor(item)) / cents(allocation)) : null;
           return (
             <li key={item.id} className="flex flex-wrap justify-between gap-x-3 rounded-lg bg-white/5 p-2">
-              <span className="min-w-0 break-words">{item.name}</span>
+              <Link className="dashboard-link min-w-0 break-words" to={`/wishlist?goal=${item.id}`}>{item.name}</Link>
               <span className="text-[#c0c1d6]">
                 {money(allocation)} {t("/ month", "/ মাস")}
                 {months !== null && ` · ${months} ${t("months to fund", "মাস লাগবে")}`}
@@ -103,11 +104,12 @@ export function ReminderPanel({ workspace, onChangeGoal }: Pick<PlannerProps, "w
     <div className="panel rounded-2xl p-5">
       <h2 className="flex items-center gap-2 font-semibold"><CalendarClock size={18} className="text-violet-300" />{t("Savings reminders", "সঞ্চয়ের অনুস্মারক")}</h2>
       <p className="mt-2 text-sm text-[#aeb0c4]">{t("Set a reminder in a goal. Download its calendar event for alerts outside HobbyFund.", "লক্ষ্যে অনুস্মারক সেট করুন। HobbyFund-এর বাইরে সতর্কতার জন্য ক্যালেন্ডার ইভেন্ট নামান।")}</p>
-      {reminders.length === 0 && <p className="mt-6 text-sm text-[#aeb0c4]">{t("No active reminders.", "কোনো সক্রিয় অনুস্মারক নেই।")}</p>}
+      {reminders.length === 0 && <p className="mt-6 text-sm text-[#aeb0c4]">{t("No active reminders.", "কোনো সক্রিয় অনুস্মারক নেই।")}{" "}
+        <Link className="dashboard-link" to="/wishlist">{t("Open wishlist", "উইশলিস্ট খুলুন")}</Link></p>}
       <ul className="mt-3 space-y-2">
         {reminders.map((item) => (
           <li key={item.id} className="rounded-lg bg-white/5 p-3">
-            <p className="text-sm font-medium break-words">{item.name} <span className="text-violet-200">{due.includes(item) ? t("· Due now", "· এখন প্রযোজ্য") : `· ${item.reminder?.due}`}</span></p>
+            <p className="text-sm font-medium break-words"><Link className="dashboard-link" to={`/wishlist?goal=${item.id}`}>{item.name}</Link> <span className="text-violet-200">{due.includes(item) ? t("· Due now", "· এখন প্রযোজ্য") : `· ${item.reminder?.due}`}</span></p>
             <div className="mt-2 flex flex-wrap gap-2">
               <button className="planner-button" onClick={() => onChangeGoal(item.id, (goal) => goal.reminder ? {
                 ...goal, reminder: { ...goal.reminder, due: nextReminder(today, goal.reminder.cadence) },
