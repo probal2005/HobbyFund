@@ -14,6 +14,15 @@
 
 Add, edit, or delete wishlist items and update how much you have saved toward each target. HobbyFund stores your wishlist and language preference in the current browser. Clearing site data resets the workspace. You can export your data or use optional account sync when the deployment has it enabled.
 
+## Workspace pages
+
+- [Overview](https://hobbyfund.vercel.app/) shows funding progress, goal totals, and recently recorded savings.
+- [Wishlist](https://hobbyfund.vercel.app/wishlist) lets you manage goals and price history.
+- [Savings](https://hobbyfund.vercel.app/savings) lists contribution history by goal.
+- [Planner](https://hobbyfund.vercel.app/planner) manages the monthly budget and allocations.
+- [Reminders](https://hobbyfund.vercel.app/reminders) manages due dates and calendar exports.
+- [Settings](https://hobbyfund.vercel.app/settings) contains backups and optional account sync.
+
 ## Run the frontend
 
 Use Node.js 24 and npm.
@@ -56,7 +65,7 @@ Vercel builds the Vite app from the `frontend` directory. Production builds come
 - Set a monthly budget and assign an amount to each active goal. The planner shows the budget left or the amount over budget.
 - Set weekly or monthly reminders, mark them done, or snooze for a day. Reminders appear in the browser when you open HobbyFund. Import the optional calendar file into your calendar app for alerts away from the website.
 - Log observed product prices and compare the latest two observations. You can apply the latest recorded price to the goal.
-- Export or restore a JSON backup from the planner.
+- Export or restore a JSON backup from Settings.
 
 ## Enable optional account sync
 

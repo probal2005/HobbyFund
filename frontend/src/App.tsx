@@ -1,25 +1,24 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
-  ArrowDownRight,
-  ArrowUpRight,
-  Check,
-  Clock3,
+  Bell,
   ExternalLink,
   Gift,
-  Heart,
   LayoutDashboard,
   Menu,
   Plus,
   Search,
-  Sparkles,
+  Settings,
   Target,
   Wallet,
   X,
 } from "lucide-react";
 
+import { Link, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+
+import Overview from "./Overview";
 import GoalHistory from "./GoalHistory";
 import CloudSync from "./CloudSync";
-import PlannerPanel from "./PlannerPanel";
+import PlannerPanel, { BackupPanel, ReminderPanel } from "./PlannerPanel";
 import { calendarDate, cadences, nextReminder, parseWorkspace, priorities, safeLink, statusOf, statuses, weeklyNeed, type Cadence, type GoalStatus, type HobbyItem, type Language, type Workspace } from "./planner";
 
 const initialItems: HobbyItem[] = [
@@ -181,6 +180,11 @@ const statusNames = {
 } as const;
 
 function App() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const content = useRef<HTMLDivElement>(null);
+  const menuTrigger = useRef<HTMLButtonElement>(null);
+  const previousPath = useRef(location.pathname);
   const [workspace] = useState(readWorkspace);
   const [language, setLanguage] = useState(workspace.language);
   const [items, setItems] = useState(workspace.items);
@@ -241,13 +245,6 @@ function App() {
       minimumFractionDigits: 0,
     }).format(amount);
 
-  const activeItems = items.filter((item) => statusOf(item) === "active");
-  const totalSaved = activeItems.reduce((sum, item) => sum + Math.round(item.saved * 100), 0) / 100;
-  const totalTarget = activeItems.reduce((sum, item) => sum + Math.round(item.price * 100), 0) / 100;
-  const readyItems = activeItems.filter((item) => item.saved >= item.price);
-  const remaining = activeItems.reduce((sum, item) => sum + Math.max(0, Math.round((item.price - item.saved) * 100)), 0) / 100;
-  const overallProgress = totalTarget > 0 ? ((totalTarget - remaining) / totalTarget) * 100 : 0;
-
   const filteredItems = useMemo(
     () =>
       items.filter((item) =>
@@ -303,6 +300,7 @@ function App() {
       : [...current, item]);
     setFilter(goalStatus);
     dialog.current?.close();
+    if (!editing) navigate("/wishlist");
   }
 
   function changeGoal(id: number, update: (goal: HobbyItem) => HobbyItem) {
@@ -318,11 +316,59 @@ function App() {
   const historyGoal = history && items.find((goal) => goal.id === history.id);
 
   const navItems = [
-    { label: t.overview, icon: LayoutDashboard, target: "overview" },
-    { label: t.wishlist, icon: Gift, target: "wishlist" },
-    { label: t.savings, icon: Wallet, target: "savings" },
-    { label: bn ? "পরিকল্পনা" : "Planner", icon: Target, target: "planner" },
+    { label: t.overview, icon: LayoutDashboard, path: "/" },
+    { label: t.wishlist, icon: Gift, path: "/wishlist" },
+    { label: bn ? "সঞ্চয়" : "Savings", icon: Wallet, path: "/savings" },
+    { label: bn ? "পরিকল্পনা" : "Planner", icon: Target, path: "/planner" },
+    { label: bn ? "অনুস্মারক" : "Reminders", icon: Bell, path: "/reminders" },
+    { label: t.settings, icon: Settings, path: "/settings" },
   ];
+  const page = navItems.find(({ path }) => path === (location.pathname.replace(/\/+$/, "") || "/"));
+  const workspaceData = { items, language, budget };
+  const notFound = bn ? "পৃষ্ঠা পাওয়া যায়নি" : "Page not found";
+
+  useEffect(() => {
+    document.title = `${page?.label ?? notFound} · HobbyFund`;
+    if (previousPath.current !== location.pathname) {
+      previousPath.current = location.pathname;
+      setMobileMenu(false);
+      window.scrollTo(0, 0);
+      content.current?.focus({ preventScroll: true });
+    }
+  }, [location.pathname, notFound, page?.label]);
+
+  useEffect(() => {
+    if (location.pathname !== "/") return;
+    const legacy: Record<string, string> = {
+      "#overview": "/", "#wishlist": "/wishlist", "#savings": "/savings",
+      "#planner": "/planner", "#sync": "/settings",
+    };
+    const path = legacy[location.hash];
+    if (path) navigate(path + location.search, { replace: true });
+  }, [location.hash, location.pathname, location.search, navigate]);
+
+  useEffect(() => {
+    if (!mobileMenu) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMobileMenu(false);
+        menuTrigger.current?.focus();
+      }
+    };
+    const drawer = document.getElementById("workspace-navigation");
+    (drawer?.querySelector<HTMLAnchorElement>('[aria-current="page"]') ?? drawer?.querySelector("a"))?.focus();
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [mobileMenu]);
+
+  function pageHeading(title: string, description: string) {
+    return (
+      <div className="mb-5">
+        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{title}</h1>
+        <p className="mt-2 max-w-2xl text-sm leading-6 text-[#acafc3]">{description}</p>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen text-[#f4f4f8]">
@@ -330,66 +376,44 @@ function App() {
         <button
           aria-label={bn ? "মেনু বন্ধ করুন" : "Close navigation"}
           className="fixed inset-0 z-30 bg-black/60 lg:hidden"
-          onClick={() => setMobileMenu(false)}
+          onClick={() => { setMobileMenu(false); menuTrigger.current?.focus(); }}
         />
       )}
 
-      <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-[252px] flex-col border-r border-white/[0.07] bg-[#0d0f18] px-5 py-6 transition-transform lg:visible lg:translate-x-0 ${
+      <aside id="workspace-navigation"
+        className={`fixed inset-y-0 left-0 z-40 flex w-[252px] flex-col border-r border-white/[0.07] bg-[#0d0f18] overflow-y-auto px-5 py-6 transition-transform lg:visible lg:translate-x-0 ${
           mobileMenu ? "visible translate-x-0" : "invisible -translate-x-full"
         }`}
       >
-        <a href="#" className="mb-10 flex items-center gap-3">
+        <Link to="/" onClick={() => setMobileMenu(false)} className="mb-10 flex items-center gap-3">
           <img src="/favicon.svg" width="40" height="40" alt="" />
           <div>
             <div className="text-lg font-bold tracking-tight">
               Hobby<span className="text-violet-400">Fund</span>
             </div>
-            <div className="text-[10px] uppercase tracking-[0.2em] text-[#777b91]">
-              {bn ? "স্বপ্ন দেখুন। সঞ্চয় করুন।" : "Dream it. Save it."}
-            </div>
           </div>
-        </a>
+        </Link>
 
-        <div className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#777b91]">
-          {bn ? "কর্মক্ষেত্র" : "WORKSPACE"}
-        </div>
-        <nav className="space-y-1">
-          {navItems.map(({ label, icon: Icon, target }) => (
-            <a key={target} href={`#${target}`} onClick={() => setMobileMenu(false)}
-              className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-[#c5c5d2] hover:bg-white/[0.06]">
-              <Icon size={18} /> {label}
-            </a>
+        <nav aria-label={bn ? "কর্মক্ষেত্র" : "Workspace"} className="space-y-1">
+          {navItems.map(({ label, icon: Icon, path }) => (
+            <NavLink key={path} to={path} end onClick={() => {
+              setMobileMenu(false);
+              if (location.pathname === path) content.current?.focus();
+            }} className="app-nav-link">
+              <Icon aria-hidden="true" size={18} /> {label}
+            </NavLink>
           ))}
         </nav>
-
-        <div className="mt-auto rounded-2xl border border-violet-400/15 bg-gradient-to-br from-violet-500/[0.12] to-indigo-500/[0.04] p-4">
-          <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-xl bg-violet-500/15 text-violet-300">
-            <Sparkles size={19} />
-          </div>
-          <div className="text-sm font-semibold">{bn ? "প্রতিটি স্বপ্ন গুরুত্বপূর্ণ।" : "Every dream counts."}</div>
-          <p className="mt-1 text-xs leading-5 text-[#9a9caf]">
-            {bn ? "আপনার পছন্দের জিনিসের জন্য সঞ্চয় করুন।" : "Save toward your next favourite thing."}
-          </p>
-          <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-white/[0.08]">
-            <div
-              className="h-full rounded-full bg-violet-400 transition-all"
-              style={{ width: `${overallProgress}%` }}
-            />
-          </div>
-          <div className="mt-2 flex justify-between text-[10px] text-[#9a9caf]">
-            <span>Collection progress</span>
-            <span>{Math.round(overallProgress)}%</span>
-          </div>
-        </div>
-
       </aside>
 
-      <main id="overview" className="min-h-screen lg:ml-[252px]">
+      <div className="min-h-screen lg:ml-[252px]">
         <header className="sticky top-0 z-20 flex h-[70px] items-center justify-between border-b border-white/[0.07] bg-[#090b12]/85 px-5 backdrop-blur-xl sm:px-8">
           <div className="flex items-center gap-3">
             <button
+              ref={menuTrigger}
               aria-label={bn ? "মেনু খুলুন" : "Open navigation"}
+              aria-controls="workspace-navigation"
+              aria-expanded={mobileMenu}
               className="rounded-lg p-2 text-[#a3a5b7] hover:bg-white/[0.06] lg:hidden"
               onClick={() => setMobileMenu(true)}
             >
@@ -397,7 +421,7 @@ function App() {
             </button>
             <div className="hidden items-center gap-2 text-sm text-[#777b91] sm:flex">
               {bn ? "কর্মক্ষেত্র" : "Workspace"} <span>/</span>
-              <span className="text-white">{t.overview}</span>
+              <span className="text-white">{page?.label ?? notFound}</span>
             </div>
             <span className="flex items-center gap-2 text-sm font-medium sm:hidden"><img src="/favicon.svg" width="28" height="28" alt="" />HobbyFund</span>
           </div>
@@ -415,138 +439,14 @@ function App() {
           </div>
         </header>
 
-        <div className="mx-auto max-w-[1450px] space-y-7 px-5 py-8 sm:px-8 sm:py-10">
-          <section className="planner-hero fade-in flex flex-col justify-between gap-5 rounded-3xl p-6 sm:flex-row sm:items-end sm:p-8">
-            <div>
-              <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-violet-400/20 bg-violet-400/[0.07] px-3 py-1.5 text-xs text-violet-300">
-                <Sparkles size={13} /> {bn ? "আপনার স্বপ্নের পরিকল্পনা" : "YOUR PERSONAL DREAM SPACE"}
-              </div>
-              <h1 className="max-w-3xl text-2xl font-semibold leading-tight tracking-tight sm:text-3xl lg:text-[38px]">
-                {t.welcome}
-              </h1>
-              <p className="mt-3 text-sm leading-6 text-[#9699ab] sm:text-base">
-                {t.subtitle}
-              </p>
-            </div>
-            <button
-              onClick={() => openForm()}
-              className="accent-gradient inline-flex shrink-0 items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-violet-950/30 transition hover:-translate-y-0.5 hover:brightness-110"
-            >
-              <Plus size={17} /> {t.addItem}
-            </button>
-          </section>
-
-          <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <StatCard
-              title={t.totalSaved}
-              value={formatMoney(totalSaved)}
-              subtitle={bn ? "সব লক্ষ্য মিলিয়ে" : "Across your wishlist goals"}
-              icon={<Wallet size={19} />}
-              color="violet"
-              trend={<ArrowUpRight size={15} />}
-            />
-            <StatCard
-              title={t.goals}
-              value={String(activeItems.length)}
-              subtitle={bn ? "আপনার উইশলিস্টের আইটেম" : "Items in your wishlist"}
-              icon={<Target size={19} />}
-              color="blue"
-              trend={<Heart size={15} />}
-            />
-            <StatCard
-              title={t.ready}
-              value={String(readyItems.length)}
-              subtitle={bn ? "পূর্ণ অর্থায়িত লক্ষ্য" : "Goals fully funded"}
-              icon={<Check size={19} />}
-              color="green"
-              trend={<ArrowUpRight size={15} />}
-            />
-            <StatCard
-              title={t.remaining}
-              value={formatMoney(remaining)}
-              subtitle={bn ? "তালিকাভুক্ত লক্ষ্যগুলির জন্য" : "Across the listed targets"}
-              icon={<Clock3 size={19} />}
-              color="orange"
-              trend={<ArrowDownRight size={15} />}
-            />
-          </section>
-
-          <section id="savings" className="scroll-mt-24 grid grid-cols-1 gap-5 xl:grid-cols-[1.6fr_1fr]">
-            <div className="panel rounded-2xl p-5 sm:p-6">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <div className="text-sm font-semibold">{t.monthGoal}</div>
-                  <p className="mt-1 text-xs text-[#9699ab]">{t.monthCaption}</p>
-                </div>
-                <div className="rounded-lg border border-white/[0.08] px-3 py-2 text-xs text-[#b5b6c6]">
-                  {t.currency}: {currency}
-                </div>
-              </div>
-
-              <div className="mt-7 flex items-end justify-between gap-4">
-                <div>
-                  <div className="text-3xl font-semibold tracking-tight sm:text-4xl">
-                    {formatMoney(totalSaved)}
-                  </div>
-                  <div className="mt-2 text-xs text-[#9699ab]">
-                    {formatMoney(totalSaved)} / {formatMoney(totalTarget)}
-                  </div>
-                </div>
-                <div className="pb-1 text-right">
-                  <div className="text-lg font-semibold text-emerald-300">
-                    {Math.round(overallProgress)}%
-                  </div>
-                  <div className="text-xs text-[#9699ab]">{t.progress}</div>
-                </div>
-              </div>
-
-              <div className="mt-5 h-2.5 overflow-hidden rounded-full bg-white/[0.06]">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-violet-500 to-indigo-400 transition-all duration-500"
-                  style={{ width: `${overallProgress}%` }}
-                />
-              </div>
-
-              <div className="mt-6 grid grid-cols-2 gap-3">
-                <div className="rounded-xl border border-white/[0.06] bg-white/[0.025] p-3">
-                  <div className="text-xs text-[#9699ab]">{t.totalSaved}</div>
-                  <div className="mt-2 text-lg font-semibold">
-                    {formatMoney(totalSaved)}
-                  </div>
-                </div>
-                <div className="rounded-xl border border-white/[0.06] bg-white/[0.025] p-3">
-                  <div className="text-xs text-[#9699ab]">{t.remaining}</div>
-                  <div className="mt-2 text-lg font-semibold">
-                    {formatMoney(remaining)}
-                  </div>
-                </div>
-              </div>
-              <p className="mt-4 text-[11px] leading-5 text-[#777b91]">
-                {bn ? "আপনার পরিবর্তন এই ব্রাউজারে সংরক্ষিত থাকে।" : "Your changes are saved in this browser."}
-              </p>
-            </div>
-
-            <div className="panel rounded-2xl p-5 sm:p-6">
-              <h2 className="mb-4 text-sm font-semibold">{bn ? "আইটেম অনুযায়ী সঞ্চয়" : "Savings by item"}</h2>
-              {activeItems.length ? (
-                <ul className="space-y-2">
-                  {activeItems.map((item) => (
-                    <li key={item.id} className="flex justify-between gap-3 text-sm">
-                      <button className="min-w-0 truncate text-left text-violet-300" onClick={() => openForm(item)}>{item.name}</button>
-                      <span className="shrink-0">{formatMoney(item.saved)}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : <p className="text-sm text-[#9699ab]">{t.noResults}</p>}
-            </div>
-          </section>
-
-          <section id="wishlist" className="scroll-mt-24 space-y-4">
+        <main ref={content} tabIndex={-1} className="mx-auto max-w-[1450px] space-y-7 px-4 py-6 outline-none sm:px-8 sm:py-9">
+          <Routes>
+            <Route path="/" element={<Overview items={items} language={language} money={formatMoney}
+              onAdd={() => openForm()} onSavings={(id) => setHistory({ id, mode: "savings" })} />} />
+            <Route path="/wishlist" element={
+              <section className="space-y-4">
             <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-              <div>
-                <h2 className="text-lg font-semibold">{t.collection}</h2>
-                <p className="mt-1 text-xs text-[#9699ab]">{t.allItems}</p>
-              </div>
+              {pageHeading(t.wishlist, bn ? "পছন্দের জিনিস, লক্ষ্যমূল্য এবং অগ্রগতি দেখুন।" : "Manage the items you want and track progress toward each target.")}
               <label className="flex max-w-full items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.025] px-3 py-2.5 sm:w-[260px]">
                 <Search size={16} className="shrink-0 text-[#777b91]" />
                 <input
@@ -566,9 +466,10 @@ function App() {
                   </button>
                 )}
               </label>
+              <button className="dashboard-action shrink-0" onClick={() => openForm()}><Plus size={17} />{t.addItem}</button>
             </div>
 
-            <div className="flex flex-wrap gap-2" aria-label={bn ? "লক্ষ্যের অবস্থা" : "Goal status filter"}>
+            <div role="group" className="flex flex-wrap gap-2" aria-label={bn ? "লক্ষ্যের অবস্থা" : "Goal status filter"}>
               {statuses.map((status) => <button key={status} className="planner-button" aria-pressed={filter === status}
                 onClick={() => setFilter(status)}>{statusNames[status][bn ? 1 : 0]}</button>)}
             </div>
@@ -591,18 +492,51 @@ function App() {
               </div>
             )}
           </section>
-
-          <PlannerPanel workspace={{ items, language, budget }} money={formatMoney} onBudget={setBudget}
-            onChangeGoal={changeGoal} onRestore={restoreWorkspace} />
-
-          <CloudSync workspace={{ items, language, budget }} onRestore={restoreWorkspace} />
+            } />
+            <Route path="/savings" element={
+              <div className="space-y-4">
+                {pageHeading(bn ? "সঞ্চয়" : "Savings", bn ? "সঞ্চয় যোগ করুন এবং প্রতিটি লক্ষ্যের ইতিহাস দেখুন।" : "Record contributions and review the history for any goal.")}
+                <section className="panel rounded-2xl p-5 sm:p-6">
+                  <h2 className="text-lg font-semibold">{bn ? "লক্ষ্য অনুযায়ী সঞ্চয়" : "Savings by goal"}</h2>
+                  {items.length ? <ul className="mt-2 divide-y divide-white/10">
+                    {items.map((item) => (
+                      <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-4">
+                        <div className="min-w-0">
+                          <p className="break-words text-sm font-semibold">{item.emoji} {item.name}</p>
+                          <p className="mt-1 break-words text-xs text-[#acafc3]">{statusNames[statusOf(item)][bn ? 1 : 0]} · {formatMoney(item.saved)} / {formatMoney(item.price)}</p>
+                        </div>
+                        <button className="planner-button" onClick={() => setHistory({ id: item.id, mode: "savings" })}>{bn ? "সঞ্চয় ও ইতিহাস" : "Contributions & history"}</button>
+                      </li>
+                    ))}
+                  </ul> : <p className="mt-4 text-sm text-[#acafc3]">{t.noResults} <Link className="dashboard-link" to="/wishlist">{t.wishlist}</Link></p>}
+                </section>
+              </div>
+            } />
+            <Route path="/planner" element={<>
+              {pageHeading(bn ? "বাজেট পরিকল্পনা" : "Budget planner", bn ? "সক্রিয় লক্ষ্যগুলোর মধ্যে মাসিক বাজেট ভাগ করুন।" : "Split your monthly budget across the goals you’re working toward.")}
+              <PlannerPanel workspace={workspaceData} money={formatMoney} onBudget={setBudget} onChangeGoal={changeGoal} />
+            </>} />
+            <Route path="/reminders" element={<>
+              {pageHeading(bn ? "অনুস্মারক" : "Reminders", bn ? "সঞ্চয়ের অনুস্মারক দেখুন এবং সময় বদলান।" : "See what’s due and manage your savings schedule.")}
+              <ReminderPanel workspace={workspaceData} onChangeGoal={changeGoal} />
+            </>} />
+            <Route path="/settings" element={<>
+              {pageHeading(t.settings, bn ? "ব্যাকআপ ও অ্যাকাউন্ট সিঙ্ক পরিচালনা করুন।" : "Manage your backups and account sync.")}
+              <BackupPanel workspace={workspaceData} onRestore={restoreWorkspace} />
+              <CloudSync workspace={workspaceData} onRestore={restoreWorkspace} />
+            </>} />
+            <Route path="*" element={<>
+              {pageHeading(notFound, bn ? "এই ঠিকানায় কোনো পৃষ্ঠা নেই।" : "This address doesn’t match a HobbyFund page.")}
+              <Link className="dashboard-action" to="/">{t.overview}</Link>
+            </>} />
+          </Routes>
 
           <footer className="flex flex-col justify-between gap-3 border-t border-white/[0.07] py-5 text-xs text-[#777b91] sm:flex-row sm:items-center">
             <span>© 2026 HobbyFund · {bn ? "স্বপ্ন দেখুন। সঞ্চয় করুন।" : "Dream it. Save it."}</span>
             {storageError && <p role="alert">{bn ? "পরিবর্তন সংরক্ষণ করা যায়নি।" : "Changes could not be saved in this browser."}</p>}
           </footer>
-        </div>
-      </main>
+        </main>
+      </div>
 
       {history && historyGoal && <GoalHistory key={history.id} item={historyGoal} bengali={bn} money={formatMoney}
         initialMode={history.mode} onClose={() => setHistory(null)} onUpdate={(update) => changeGoal(history.id, update)} />}
@@ -726,45 +660,6 @@ function App() {
   );
 }
 
-function StatCard({
-  title,
-  value,
-  subtitle,
-  icon,
-  color,
-  trend,
-}: {
-  title: string;
-  value: string;
-  subtitle: string;
-  icon: ReactNode;
-  color: "violet" | "blue" | "green" | "orange";
-  trend: ReactNode;
-}) {
-  const colors = {
-    violet: "bg-violet-400/10 text-violet-300",
-    blue: "bg-blue-400/10 text-blue-300",
-    green: "bg-emerald-400/10 text-emerald-300",
-    orange: "bg-amber-400/10 text-amber-300",
-  };
-
-  return (
-    <div className="panel rounded-2xl p-5 transition hover:border-white/[0.13]">
-      <div className="flex items-start justify-between gap-2">
-        <div className="text-xs text-[#9699ab]">{title}</div>
-        <div className={`rounded-xl p-2.5 ${colors[color]}`}>{icon}</div>
-      </div>
-      <div className="mt-5 text-2xl font-semibold tracking-tight sm:text-[27px]">
-        {value}
-      </div>
-      <div className="mt-3 flex items-center gap-1.5 text-[11px] text-[#9699ab]">
-        <span className={colors[color]}>{trend}</span>
-        {subtitle}
-      </div>
-    </div>
-  );
-}
-
 function WishlistCard({
   item,
   currency,
@@ -819,7 +714,7 @@ function WishlistCard({
       <div className="p-5">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h3 className="truncate text-sm font-semibold">{item.name}</h3>
+            <h2 className="truncate text-sm font-semibold">{item.name}</h2>
             <p className="mt-1.5 text-xs text-[#9699ab]">
               {labels.saved}: {money(item.saved)}
             </p>

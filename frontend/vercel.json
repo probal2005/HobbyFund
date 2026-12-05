@@ -1,0 +1,5 @@
+{
+  "rewrites": [
+    { "source": "/(wishlist|savings|planner|reminders|settings)", "destination": "/index.html" }
+  ]
+}

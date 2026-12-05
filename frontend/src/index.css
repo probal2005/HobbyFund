@@ -99,13 +99,55 @@ select:focus-visible {
   color-scheme: dark;
 }
 
-.planner-hero {
-  border: 1px solid #a78bfa42;
-  background: radial-gradient(ellipse at 92% 0%, #7454b959, transparent 62%),
-    linear-gradient(135deg, #231b39, #131523);
-}
-
 .planner-button:disabled {
   opacity: 0.55;
   cursor: default;
 }
+
+.dashboard-hero {
+  @apply relative flex flex-wrap items-center justify-between gap-6 overflow-hidden rounded-3xl border p-6 sm:p-8 lg:p-10;
+  border-color: #b295f34d;
+  background: radial-gradient(ellipse at 84% -5%, #7652b897, transparent 72%), linear-gradient(135deg, #27203e, #17182a);
+}
+
+.dashboard-progress {
+  @apply relative flex shrink-0 flex-col items-center gap-3;
+}
+
+.dashboard-ring {
+  @apply grid size-28 place-items-center rounded-full sm:size-36;
+}
+
+.dashboard-ring-center {
+  @apply flex size-24 flex-col items-center justify-center rounded-full bg-[#28213e] sm:size-[124px];
+}
+
+.dashboard-ring-center strong { @apply text-2xl tracking-tight sm:text-3xl; }
+.dashboard-ring-center span { @apply text-xs text-[#ddd3ef]; }
+
+.dashboard-action, .dashboard-secondary {
+  @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition;
+}
+
+.dashboard-action { @apply bg-[#bcf7df] text-[#142b23] hover:bg-[#d5fce9]; }
+.dashboard-secondary { @apply border border-white/20 text-[#eee8fc] hover:bg-white/10; }
+.dashboard-link { @apply inline-flex items-center gap-1.5 rounded-lg text-sm font-medium text-violet-200 hover:text-white; }
+
+.dashboard-icon { @apply inline-grid size-9 shrink-0 place-items-center rounded-xl; }
+.dashboard-icon--lilac { @apply bg-violet-400/15 text-violet-200; }
+.dashboard-icon--amber { @apply bg-amber-400/15 text-amber-200; }
+.dashboard-icon--mint { @apply bg-emerald-400/15 text-emerald-200; }
+.dashboard-icon--blue { @apply bg-blue-400/15 text-blue-200; }
+
+.dashboard-goal-progress {
+  @apply block h-1.5 w-full overflow-hidden rounded-full;
+  background: #ffffff20;
+  accent-color: #b7f4dc;
+}
+
+.dashboard-goal-progress::-webkit-progress-bar { background: #ffffff20; }
+.dashboard-goal-progress::-webkit-progress-value { background: #b7f4dc; border-radius: 1rem; }
+.dashboard-goal-progress::-moz-progress-bar { background: #b7f4dc; border-radius: 1rem; }
+
+.app-nav-link { @apply flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-[#b9bacc] transition hover:bg-white/5 hover:text-white; }
+.app-nav-link[aria-current="page"] { @apply bg-violet-400/15 text-[#eee5ff] ring-1 ring-inset ring-violet-400/30; }
