@@ -3,6 +3,7 @@ import {
   Bell,
   ExternalLink,
   Gift,
+  Landmark,
   LayoutDashboard,
   Menu,
   Plus,
@@ -16,10 +17,12 @@ import {
 import { Link, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 
 import Overview from "./Overview";
+import AccountsPage from "./AccountsPage";
+import { fundingByGoal, ledgerFor, type Transaction } from "./accounts";
 import GoalHistory from "./GoalHistory";
 import CloudSync from "./CloudSync";
 import PlannerPanel, { BackupPanel, ReminderPanel } from "./PlannerPanel";
-import { calendarDate, cadences, nextReminder, parseWorkspace, priorities, safeLink, statusOf, statuses, weeklyNeed, type Cadence, type GoalStatus, type HobbyItem, type Language, type Workspace } from "./planner";
+import { calendarDate, cadences, cents, nextReminder, parseWorkspace, priorities, safeLink, statusOf, statuses, weeklyNeed, type Cadence, type GoalStatus, type HobbyItem, type Language, type Workspace } from "./planner";
 
 const initialItems: HobbyItem[] = [
   {
@@ -188,6 +191,12 @@ function App() {
   const [workspace] = useState(readWorkspace);
   const [language, setLanguage] = useState(workspace.language);
   const [items, setItems] = useState(workspace.items);
+  const [accounts, setAccounts] = useState(workspace.accounts ?? []);
+  const funding = useMemo(() => fundingByGoal(accounts), [accounts]);
+  const fundedItems = useMemo(() => items.map((item) => {
+    const linked = funding.get(item.id);
+    return linked ? { ...item, saved: (cents(item.saved) + linked.reserved + linked.spent) / 100 } : item;
+  }), [items, funding]);
   const currency = "INR";
   const [editing, setEditing] = useState<HobbyItem | null>(null);
   const [budget, setBudget] = useState(workspace.budget);
@@ -213,12 +222,12 @@ function App() {
   useEffect(() => {
     document.documentElement.lang = language;
     try {
-      localStorage.setItem(storageKey, JSON.stringify({ items, language, budget }));
+      localStorage.setItem(storageKey, JSON.stringify({ items, language, budget, accounts }));
       setStorageError(false);
     } catch {
       setStorageError(true);
     }
-  }, [items, language, budget]);
+  }, [items, language, budget, accounts]);
 
   useEffect(() => {
     if (showAdd) dialog.current?.showModal();
@@ -247,12 +256,12 @@ function App() {
 
   const filteredItems = useMemo(
     () =>
-      items.filter((item) =>
+      fundedItems.filter((item) =>
         statusOf(item) === filter && `${item.name} ${item.category} ${categoryNames[item.category] ?? ""}`
           .toLowerCase()
           .includes(search.toLowerCase()),
       ),
-    [items, search, filter],
+    [fundedItems, search, filter],
   );
 
   function addItem(event: FormEvent<HTMLFormElement>) {
@@ -277,9 +286,13 @@ function App() {
       return;
     }
 
+    // Keep identifiers referenced by past account transactions out of circulation.
+    const usedIds = new Set([...items.map(({ id }) => id), ...funding.keys()]);
+    let nextId = 1;
+    while (usedIds.has(nextId)) nextId += 1;
     const item: HobbyItem = {
       ...editing,
-      id: editing?.id ?? Math.max(0, ...items.map(({ id }) => id)) + 1,
+      id: editing?.id ?? nextId,
       name: newName.trim(),
       category: newCategory,
       emoji: emojiByCategory[newCategory] ?? "✨",
@@ -311,6 +324,20 @@ function App() {
     setItems(restored.items);
     setLanguage(restored.language);
     setBudget(restored.budget);
+    setAccounts(restored.accounts ?? []);
+  }
+
+  function recordTransaction(accountId: string, entry: Transaction) {
+    setAccounts((current) => current.map((account) => {
+      if (account.id !== accountId) return account;
+      const updated = { ...account, transactions: [...account.transactions, entry] };
+      try {
+        ledgerFor(updated);
+        return updated;
+      } catch {
+        return account;
+      }
+    }));
   }
 
   const historyGoal = history && items.find((goal) => goal.id === history.id);
@@ -319,12 +346,13 @@ function App() {
     { label: t.overview, icon: LayoutDashboard, path: "/" },
     { label: t.wishlist, icon: Gift, path: "/wishlist" },
     { label: bn ? "সঞ্চয়" : "Savings", icon: Wallet, path: "/savings" },
+    { label: bn ? "সঞ্চয় অ্যাকাউন্ট" : "Savings accounts", icon: Landmark, path: "/accounts" },
     { label: bn ? "পরিকল্পনা" : "Planner", icon: Target, path: "/planner" },
     { label: bn ? "অনুস্মারক" : "Reminders", icon: Bell, path: "/reminders" },
     { label: t.settings, icon: Settings, path: "/settings" },
   ];
   const page = navItems.find(({ path }) => path === (location.pathname.replace(/\/+$/, "") || "/"));
-  const workspaceData = { items, language, budget };
+  const workspaceData = { items, language, budget, accounts };
   const notFound = bn ? "পৃষ্ঠা পাওয়া যায়নি" : "Page not found";
 
   useEffect(() => {
@@ -441,7 +469,7 @@ function App() {
 
         <main ref={content} tabIndex={-1} className="mx-auto max-w-[1450px] space-y-7 px-4 py-6 outline-none sm:px-8 sm:py-9">
           <Routes>
-            <Route path="/" element={<Overview items={items} language={language} money={formatMoney}
+            <Route path="/" element={<Overview items={fundedItems} language={language} money={formatMoney}
               onAdd={() => openForm()} onSavings={(id) => setHistory({ id, mode: "savings" })} />} />
             <Route path="/wishlist" element={
               <section className="space-y-4">
@@ -485,7 +513,7 @@ function App() {
                     item={item}
                     currency={currency}
                     language={language}
-                    onEdit={() => openForm(item)}
+                    onEdit={() => openForm(items.find((goal) => goal.id === item.id))}
                     onHistory={(mode) => setHistory({ id: item.id, mode })}
                   />
                 ))}
@@ -498,8 +526,8 @@ function App() {
                 {pageHeading(bn ? "সঞ্চয়" : "Savings", bn ? "সঞ্চয় যোগ করুন এবং প্রতিটি লক্ষ্যের ইতিহাস দেখুন।" : "Record contributions and review the history for any goal.")}
                 <section className="panel rounded-2xl p-5 sm:p-6">
                   <h2 className="text-lg font-semibold">{bn ? "লক্ষ্য অনুযায়ী সঞ্চয়" : "Savings by goal"}</h2>
-                  {items.length ? <ul className="mt-2 divide-y divide-white/10">
-                    {items.map((item) => (
+                  {fundedItems.length ? <ul className="mt-2 divide-y divide-white/10">
+                    {fundedItems.map((item) => (
                       <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-4">
                         <div className="min-w-0">
                           <p className="break-words text-sm font-semibold">{item.emoji} {item.name}</p>
@@ -512,13 +540,15 @@ function App() {
                 </section>
               </div>
             } />
+            <Route path="/accounts" element={<AccountsPage items={items} accounts={accounts} language={language}
+              money={formatMoney} onCreate={(account) => setAccounts((current) => [...current, account])} onRecord={recordTransaction} />} />
             <Route path="/planner" element={<>
               {pageHeading(bn ? "বাজেট পরিকল্পনা" : "Budget planner", bn ? "সক্রিয় লক্ষ্যগুলোর মধ্যে মাসিক বাজেট ভাগ করুন।" : "Split your monthly budget across the goals you’re working toward.")}
-              <PlannerPanel workspace={workspaceData} money={formatMoney} onBudget={setBudget} onChangeGoal={changeGoal} />
+              <PlannerPanel workspace={{ ...workspaceData, items: fundedItems }} money={formatMoney} onBudget={setBudget} onChangeGoal={changeGoal} />
             </>} />
             <Route path="/reminders" element={<>
               {pageHeading(bn ? "অনুস্মারক" : "Reminders", bn ? "সঞ্চয়ের অনুস্মারক দেখুন এবং সময় বদলান।" : "See what’s due and manage your savings schedule.")}
-              <ReminderPanel workspace={workspaceData} onChangeGoal={changeGoal} />
+              <ReminderPanel workspace={{ ...workspaceData, items: fundedItems }} onChangeGoal={changeGoal} />
             </>} />
             <Route path="/settings" element={<>
               {pageHeading(t.settings, bn ? "ব্যাকআপ ও অ্যাকাউন্ট সিঙ্ক পরিচালনা করুন।" : "Manage your backups and account sync.")}
@@ -539,7 +569,7 @@ function App() {
       </div>
 
       {history && historyGoal && <GoalHistory key={history.id} item={historyGoal} bengali={bn} money={formatMoney}
-        initialMode={history.mode} onClose={() => setHistory(null)} onUpdate={(update) => changeGoal(history.id, update)} />}
+        initialMode={history.mode} accountFunding={funding.get(history.id)} onClose={() => setHistory(null)} onUpdate={(update) => changeGoal(history.id, update)} />}
       {showAdd && (
         <dialog ref={dialog} aria-labelledby="item-form-title" onClose={() => setShowAdd(false)}
           className="panel m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-md overflow-auto rounded-2xl p-6 text-white backdrop:bg-black/70">
@@ -632,7 +662,10 @@ function App() {
               <input type="url" pattern="https?://.+" value={newLink} onChange={(event) => { event.target.setCustomValidity(""); setNewLink(event.target.value); }}
                 className="mt-2 w-full rounded-xl border border-white/10 bg-black/20 p-3" />
             </label>
-            {editing && <button type="button" className="mb-4 text-sm text-rose-300" onClick={() => {
+            {editing && !!funding.get(editing.id)?.reserved && <p className="mb-4 text-sm text-[#acafc3]">
+              {bn ? "মুছতে হলে আগে অ্যাকাউন্টের বরাদ্দ ফেরত দিন।" : "Release the account allocation before deleting this goal."}
+            </p>}
+            {editing && !funding.get(editing.id)?.reserved && <button type="button" className="mb-4 text-sm text-rose-300" onClick={() => {
               if (window.confirm(bn ? "আইটেমটি মুছে ফেলবেন?" : "Delete this wishlist item?")) {
                 setItems((current) => current.filter(({ id }) => id !== editing.id));
                 dialog.current?.close();

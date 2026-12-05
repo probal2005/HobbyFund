@@ -1,5 +1,5 @@
 {
   "rewrites": [
-    { "source": "/(wishlist|savings|planner|reminders|settings)", "destination": "/index.html" }
+    { "source": "/(wishlist|savings|accounts|planner|reminders|settings)", "destination": "/index.html" }
   ]
 }

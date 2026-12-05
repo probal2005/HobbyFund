@@ -19,6 +19,7 @@ Add, edit, or delete wishlist items and update how much you have saved toward ea
 - [Overview](https://hobbyfund.vercel.app/) shows funding progress, goal totals, and recently recorded savings.
 - [Wishlist](https://hobbyfund.vercel.app/wishlist) lets you manage goals and price history.
 - [Savings](https://hobbyfund.vercel.app/savings) lists contribution history by goal.
+- [Savings accounts](https://hobbyfund.vercel.app/accounts) tracks manual deposits, withdrawals, and product allocations with CSV statements.
 - [Planner](https://hobbyfund.vercel.app/planner) manages the monthly budget and allocations.
 - [Reminders](https://hobbyfund.vercel.app/reminders) manages due dates and calendar exports.
 - [Settings](https://hobbyfund.vercel.app/settings) contains backups and optional account sync.
@@ -72,3 +73,9 @@ Vercel builds the Vite app from the `frontend` directory. Production builds come
 HobbyFund runs in browser-only mode until a dedicated Supabase project is configured. Apply the SQL migration under `supabase/migrations`, and enable email magic-link sign-in. Set the Supabase Site URL and allowed redirect URLs to the HobbyFund origins you control. Provide `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in the Vercel project or in `frontend/.env.local` for development. Rebuild the frontend after configuring these values.
 
 After signing in, you can explicitly save a browser workspace to the cloud or load your last saved copy. Export a backup before replacing either copy if you have changes on both devices.
+
+## Savings accounts
+
+Create Bank savings, Cash, or Digital wallet accounts to track money manually. Deposits and withdrawals update the running balance. Allocating money increases the linked product’s funding and reduces available funds. Release an allocation to make it available again, or record a purchase to deduct it from the account. Goal contributions recorded on the Savings page are separate from account allocations.
+
+Download a CSV in Savings accounts. JSON workspace backups also include your accounts and transaction history.

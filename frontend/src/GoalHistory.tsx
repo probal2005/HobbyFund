@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import { calendarDate, cents, contributionsFor, maxAmount, validAmount, withContributions, type Entry, type HobbyItem } from "./planner";
 
 type Props = {
   item: HobbyItem;
   bengali: boolean;
   initialMode: "savings" | "prices";
+  accountFunding?: { reserved: number; spent: number };
   money: (value: number) => string;
   onUpdate: (update: (goal: HobbyItem) => HobbyItem) => void;
   onClose: () => void;
 };
 
-export default function GoalHistory({ item, bengali, initialMode, money, onUpdate, onClose }: Props) {
+export default function GoalHistory({ item, bengali, initialMode, accountFunding, money, onUpdate, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [mode, setMode] = useState(initialMode);
   const [editing, setEditing] = useState<Entry | null>(null);
@@ -64,6 +66,13 @@ export default function GoalHistory({ item, bengali, initialMode, money, onUpdat
         <button className="planner-button" aria-pressed={savings} onClick={() => { setMode("savings"); reset(); }}>{t("Savings history", "সঞ্চয়ের ইতিহাস")}</button>
         <button className="planner-button" aria-pressed={!savings} onClick={() => { setMode("prices"); reset(); }}>{t("Price history", "মূল্যের ইতিহাস")}</button>
       </div>
+      {savings && accountFunding && (accountFunding.reserved > 0 || accountFunding.spent > 0) && (
+        <div className="mb-4 rounded-lg bg-white/5 p-3 text-sm">
+          <p>{t("Reserved from accounts", "অ্যাকাউন্ট থেকে বরাদ্দ")} <strong>{money(accountFunding.reserved / 100)}</strong></p>
+          <p>{t("Spent from accounts", "অ্যাকাউন্ট থেকে ব্যয়")} <strong>{money(accountFunding.spent / 100)}</strong></p>
+          <Link to="/accounts" className="dashboard-link mt-2" onClick={onClose}>{t("Manage account allocations", "অ্যাকাউন্টের বরাদ্দ পরিচালনা করুন")}</Link>
+        </div>
+      )}
       {priceDifference !== null && !savings && <p className="mb-4 text-sm text-violet-200">{t("Latest price change", "সর্বশেষ মূল্য পরিবর্তন")} {priceDifference > 0 ? "+" : ""}{money(priceDifference)}</p>}
       {!savings && sorted[0] && sorted[0].amount !== item.price && (
         <button className="planner-button mb-4" onClick={() => {

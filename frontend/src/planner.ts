@@ -1,3 +1,5 @@
+import { accountLimit, accountTypes, ledgerFor, ledgerLimit, transactionKinds, transactionLimit, type SavingsAccount } from "./accounts";
+
 export type Language = "en" | "bn";
 export type GoalStatus = "active" | "paused" | "purchased" | "archived";
 export type Cadence = "off" | "weekly" | "monthly";
@@ -19,7 +21,7 @@ export type HobbyItem = {
   contributions?: Entry[];
   prices?: Entry[];
 };
-export type Workspace = { items: HobbyItem[]; language: Language; budget: number };
+export type Workspace = { items: HobbyItem[]; language: Language; budget: number; accounts?: SavingsAccount[] };
 
 export const statuses: GoalStatus[] = ["active", "paused", "purchased", "archived"];
 export const cadences: Cadence[] = ["off", "weekly", "monthly"];
@@ -100,6 +102,42 @@ function entries(value: unknown, opening = false): Entry[] {
   });
 }
 
+function parseAccounts(value: unknown, goalIds: Set<number>): SavingsAccount[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > accountLimit) throw new Error("Invalid accounts");
+  const accountIds = new Set<string>();
+  return value.map((account) => {
+    if (!record(account) || typeof account.id !== "string" || !account.id || account.id.length > 80 ||
+      accountIds.has(account.id) || typeof account.name !== "string" || !account.name.trim() ||
+      account.name.length > 80 || !Array.isArray(account.transactions) || account.transactions.length > transactionLimit) {
+      throw new Error("Invalid account");
+    }
+    const type = accountTypes.find((option) => option === account.type);
+    if (!type) throw new Error("Invalid account type");
+    accountIds.add(account.id);
+    const ids = new Set<string>();
+    const transactions = account.transactions.map((entry) => {
+      if (!record(entry) || typeof entry.id !== "string" || !entry.id || entry.id.length > 80 || ids.has(entry.id) ||
+        typeof entry.paise !== "number" || !Number.isSafeInteger(entry.paise) || entry.paise < 1 || entry.paise > ledgerLimit ||
+        !validDate(entry.date) || typeof entry.note !== "string" || entry.note.length > 280) throw new Error("Invalid transaction");
+      const kind = transactionKinds.find((option) => option === entry.kind);
+      if (!kind) throw new Error("Invalid transaction type");
+      ids.add(entry.id);
+      const base = { id: entry.id, kind, paise: entry.paise, date: entry.date, note: entry.note };
+      if (kind === "deposit" || kind === "withdrawal") return base;
+      if (typeof entry.goalId !== "number" || !Number.isSafeInteger(entry.goalId) || entry.goalId < 1 ||
+        entry.goalId > Number.MAX_SAFE_INTEGER - 2_000 || typeof entry.goalName !== "string" ||
+        !entry.goalName.trim() || entry.goalName.length > 120) throw new Error("Invalid linked goal");
+      return { ...base, goalId: entry.goalId, goalName: entry.goalName };
+    });
+    const result = { id: account.id, name: account.name, type, transactions };
+    for (const [goalId, reserved] of ledgerFor(result).allocations) {
+      if (reserved && !goalIds.has(goalId)) throw new Error("Missing linked goal");
+    }
+    return result;
+  });
+}
+
 export function parseWorkspace(value: unknown): Workspace {
   if (!record(value) || !Array.isArray(value.items) || value.items.length > 2_000 ||
     (value.language !== "en" && value.language !== "bn") || (value.budget !== undefined && !validAmount(value.budget))) {
@@ -139,5 +177,5 @@ export function parseWorkspace(value: unknown): Workspace {
     if (!validAmount(restored.saved)) throw new Error("Invalid savings total");
     return restored;
   });
-  return { items, language: value.language, budget: value.budget ?? 0 };
+  return { items, language: value.language, budget: value.budget ?? 0, accounts: parseAccounts(value.accounts, ids) };
 }
