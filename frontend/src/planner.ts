@@ -13,6 +13,7 @@ export type HobbyItem = {
   saved: number;
   priority: "High" | "Medium" | "Low";
   link: string;
+  image?: string;
   tint: string;
   status?: GoalStatus;
   targetDate?: string;
@@ -67,6 +68,12 @@ export function contributionsFor(item: HobbyItem): Entry[] {
 
 export function withContributions(item: HobbyItem, entries: Entry[]): HobbyItem {
   return { ...item, contributions: entries, saved: entries.reduce((sum, entry) => sum + cents(entry.amount), 0) / 100 };
+}
+
+export function validImage(value: unknown): string | undefined {
+  if (typeof value !== "string") return;
+  if (value.length <= 180_000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(value)) return value;
+  if (value.length <= 2048 && value.startsWith("https://")) return safeLink(value) || undefined;
 }
 
 export function safeLink(value: string) {
@@ -130,7 +137,7 @@ function parseAccounts(value: unknown, goalIds: Set<number>): SavingsAccount[] {
         !entry.goalName.trim() || entry.goalName.length > 120) throw new Error("Invalid linked goal");
       return { ...base, goalId: entry.goalId, goalName: entry.goalName };
     });
-    const result = { id: account.id, name: account.name, type, transactions };
+    const result = { id: account.id, name: account.name, type, transactions, ...(account.archived === true ? { archived: true } : {}) };
     for (const [goalId, reserved] of ledgerFor(result).allocations) {
       if (reserved && !goalIds.has(goalId)) throw new Error("Missing linked goal");
     }
@@ -160,6 +167,7 @@ export function parseWorkspace(value: unknown): Workspace {
       price: item.price,
       saved: item.saved,
       priority: priorities.find((priority) => priority === item.priority) ?? "Medium",
+      image: validImage(item.image),
       link: typeof item.link === "string" ? safeLink(item.link) : "",
       tint: "from-violet-500/20 to-indigo-500/5",
       status: statuses.find((status) => status === item.status) ?? "active",

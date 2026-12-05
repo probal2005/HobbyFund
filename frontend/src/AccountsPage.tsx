@@ -12,10 +12,11 @@ type Props = {
   language: Language;
   money: (value: number) => string;
   onCreate: (account: SavingsAccount) => void;
-  onRecord: (accountId: string, entry: Transaction) => void;
+  onManage: (accountId: string, action: "delete" | "archive" | "restore") => void;
+  onRecord: (accountId: string, entry: Transaction) => boolean;
 };
 
-export default function AccountsPage({ accounts, goalId, items, language, money, onCreate, onRecord }: Props) {
+export default function AccountsPage({ accounts, goalId, items, language, money, onCreate, onManage, onRecord }: Props) {
   const t = (en: string, bn: string) => language === "bn" ? bn : en;
   const linkedGoal = items.find((item) => item.id === goalId);
   const funding = fundingByGoal(accounts);
@@ -36,7 +37,7 @@ export default function AccountsPage({ accounts, goalId, items, language, money,
     ? statusOf(item) === "active" && cents(item.price) > cents(item.saved) + (funding.get(item.id)?.reserved ?? 0) + (funding.get(item.id)?.spent ?? 0)
     : (ledger?.allocations.get(item.id) ?? 0) > 0);
 
-  const typeLabels: Record<AccountType, string> = { bank: t("Bank savings", "ব্যাংক সঞ্চয়"), cash: t("Cash", "নগদ"), wallet: t("Digital wallet", "ডিজিটাল ওয়ালেট") };
+  const typeLabels: Record<AccountType, string> = { bank: t("Bank savings", "ব্যাংক সঞ্চয়"), upi: "UPI", cash: t("Cash", "নগদ"), wallet: t("Digital wallet", "ডিজিটাল ওয়ালেট") };
   const labels: Record<TransactionKind, string> = {
     deposit: t("Deposit", "জমা"),
     withdrawal: t("Withdrawal", "উত্তোলন"),
@@ -62,7 +63,7 @@ export default function AccountsPage({ accounts, goalId, items, language, money,
 
   function record(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!account || !ledger) return;
+    if (!account || !ledger || account.archived) return;
     const data = new FormData(event.currentTarget);
     const paise = amountToPaise(String(data.get("amount") ?? ""));
     const goal = linked ? goals.find(({ id }) => id === Number(data.get("goal"))) : undefined;
@@ -78,11 +79,14 @@ export default function AccountsPage({ accounts, goalId, items, language, money,
         : t(`Enter a valid amount up to ${money(Math.max(0, limit) / 100)}.`, `${money(Math.max(0, limit) / 100)} পর্যন্ত বৈধ পরিমাণ লিখুন।`));
       return;
     }
-    onRecord(account.id, {
+    if (!onRecord(account.id, {
       id: crypto.randomUUID(), kind, paise, date: calendarDate(),
       note: String(data.get("note") ?? "").trim(),
       ...(goal ? { goalId: goal.id, goalName: goal.name } : {}),
-    });
+    })) {
+      setError(t("Could not save this transaction. Reload and try again.", "সংরক্ষণ করা যায়নি। পৃষ্ঠা রিলোড করে আবার চেষ্টা করুন।"));
+      return;
+    }
     setError("");
     setMessage(t("Transaction recorded.", "লেনদেন নথিভুক্ত হয়েছে।"));
     event.currentTarget.reset();
@@ -120,7 +124,7 @@ export default function AccountsPage({ accounts, goalId, items, language, money,
           <h2 className="text-lg font-semibold">{t("Account balances", "অ্যাকাউন্টের ব্যালেন্স")}</h2>
           <label className="mt-3 block text-sm">{t("Select an account", "অ্যাকাউন্ট বাছুন")}
             <select className="planner-input" value={account.id} onChange={(event) => { setSelected(event.target.value); setError(""); setMessage(""); }}>
-              {accounts.map((entry) => <option key={entry.id} value={entry.id}>{entry.name} · {typeLabels[entry.type]}</option>)}
+              {accounts.map((entry) => <option key={entry.id} value={entry.id}>{entry.name} · {typeLabels[entry.type]}{entry.archived ? t(" · Archived", " · আর্কাইভ") : ""}</option>)}
             </select>
           </label>
           <dl className="mt-4 grid gap-3 sm:grid-cols-3">
@@ -132,10 +136,18 @@ export default function AccountsPage({ accounts, goalId, items, language, money,
               <dt className="text-xs text-[#acafc3]">{label}</dt><dd className="mt-1 break-words text-lg font-semibold">{money(Number(value) / 100)}</dd>
             </div>)}
           </dl>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {account.transactions.length === 0 && <button className="planner-button" onClick={() => {
+              if (window.confirm(t("Delete this empty account?", "খালি অ্যাকাউন্ট মুছবেন?"))) onManage(account.id, "delete");
+            }}>{t("Delete account", "অ্যাকাউন্ট মুছুন")}</button>}
+            {account.archived ? <button className="planner-button" onClick={() => onManage(account.id, "restore")}>{t("Restore account", "অ্যাকাউন্ট ফিরিয়ে আনুন")}</button>
+              : account.transactions.length > 0 && ledger.balance === 0 && <button className="planner-button" onClick={() => onManage(account.id, "archive")}>{t("Archive account", "অ্যাকাউন্ট আর্কাইভ করুন")}</button>}
+          </div>
+          {!account.archived && account.transactions.length > 0 && ledger.balance > 0 && <p className="mt-2 text-xs text-[#acafc3]">{t("Reach a zero balance before archiving.", "আর্কাইভ করতে আগে ব্যালেন্স শূন্য করুন।")}</p>}
         </section>}
       </div>
       {account && ledger && <>
-        <section className="panel rounded-2xl p-5">
+        {!account.archived && <section className="panel rounded-2xl p-5">
           <h2 className="text-lg font-semibold">{t("New transaction", "নতুন লেনদেন")}</h2>
           <form key={account.id} className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={record}>
             <label className="text-sm">{t("Transaction type", "লেনদেনের ধরন")}
@@ -159,7 +171,7 @@ export default function AccountsPage({ accounts, goalId, items, language, money,
             <div className="sm:col-span-2"><button className="dashboard-action" disabled={linked && goals.length === 0}>{t("Save transaction", "লেনদেন সংরক্ষণ করুন")}</button></div>
           </form>
           {error && <p role="alert" className="mt-3 text-sm text-rose-200">{error}</p>}
-        </section>
+        </section>}
         <section className="panel min-w-0 rounded-2xl p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-lg font-semibold">{t("Account statement", "অ্যাকাউন্ট বিবরণী")}</h2>

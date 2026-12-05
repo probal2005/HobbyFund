@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { amountToPaise, fundingByGoal, ledgerFor, statementCsv, type SavingsAccount, type Transaction, type TransactionKind } from "./accounts";
+import { amountToPaise, completeAccountPurchase, fundingByGoal, ledgerFor, statementCsv, type SavingsAccount, type Transaction, type TransactionKind } from "./accounts";
 import { parseWorkspace } from "./planner";
 
 const entry = (kind: TransactionKind, paise: number, goalId?: number): Transaction => ({
@@ -18,7 +18,17 @@ describe("savings accounts", () => {
     const bank = [entry("deposit", 1_000), entry("reserve", 600, 1)];
     expect(() => ledgerFor(account(...bank, entry("withdrawal", 401)))).toThrow();
     expect(ledgerFor(account(...bank, entry("release", 100, 1)))).toMatchObject({ balance: 1_000, reserved: 500, available: 500 });
-    expect(() => ledgerFor(account(...bank, entry("purchase", 601, 1)))).toThrow();
+    expect(() => ledgerFor(account(...bank, entry("purchase", 1001, 1)))).toThrow();
+  });
+
+  it("charges a product once using its own reservation and free cash, and releases its other reservations", () => {
+    const bank = account(entry("deposit", 1_000), entry("reserve", 300, 1));
+    const cash = { ...account(entry("deposit", 1_000), entry("reserve", 400, 1)), id: "cash" };
+    const purchase = entry("purchase", 700, 1);
+    const [charged, released] = completeAccountPurchase([bank, cash], bank.id, purchase);
+    expect(ledgerFor(charged)).toMatchObject({ balance: 300, reserved: 0, available: 300 });
+    expect(ledgerFor(released)).toMatchObject({ balance: 1_000, reserved: 0, available: 1_000 });
+    expect(fundingByGoal([charged, released]).get(1)).toEqual({ reserved: 0, spent: 700 });
   });
 
   it("round-trips accounts with workspace backups and rejects orphan reservations", () => {

@@ -1,4 +1,4 @@
-export const accountTypes = ["bank", "cash", "wallet"] as const;
+export const accountTypes = ["bank", "upi", "cash", "wallet"] as const;
 export const transactionKinds = ["deposit", "withdrawal", "reserve", "release", "purchase"] as const;
 export type AccountType = typeof accountTypes[number];
 export type TransactionKind = typeof transactionKinds[number];
@@ -18,6 +18,7 @@ export type SavingsAccount = {
   name: string;
   type: AccountType;
   transactions: Transaction[];
+  archived?: boolean;
 };
 
 export const ledgerLimit = 100_000_000_000_000;
@@ -40,8 +41,10 @@ export function ledgerFor(account: SavingsAccount) {
     const { kind, paise, goalId } = entry;
     const deposit = kind === "deposit";
     const withdrawal = kind === "withdrawal" || kind === "purchase";
-    const change = kind === "reserve" ? paise : kind === "release" || kind === "purchase" ? -paise : 0;
-    if (goalId !== undefined && change) {
+    const existing = goalId === undefined ? 0 : allocations.get(goalId) ?? 0;
+    const change = kind === "reserve" ? paise : kind === "release" ? -paise
+      : kind === "purchase" ? -Math.min(paise, existing) : 0;
+    if (goalId !== undefined && (change || kind === "purchase")) {
       const allocation = (allocations.get(goalId) ?? 0) + change;
       if (allocation < 0) throw new Error("Allocation exceeds reserved funds");
       allocations.set(goalId, allocation);
@@ -65,6 +68,34 @@ export function fundingByGoal(accounts: SavingsAccount[]) {
     }
   }
   return funding;
+}
+
+export function purchaseCapacity(account: SavingsAccount, goalId: number) {
+  if (account.archived || account.transactions.length >= transactionLimit) return 0;
+  const ledger = ledgerFor(account);
+  return ledger.available + (ledger.allocations.get(goalId) ?? 0);
+}
+
+export function completeAccountPurchase(accounts: SavingsAccount[], accountId: string, purchase: Transaction) {
+  const selected = accounts.find(({ id }) => id === accountId);
+  const goalId = purchase.goalId;
+  if (goalId === undefined || purchase.kind !== "purchase" || purchase.paise < 0 ||
+      (purchase.paise > 0 && (!selected || purchaseCapacity(selected, goalId) < purchase.paise))) throw new Error("Insufficient funds");
+  return accounts.map((account) => {
+    const entry = purchase.paise > 0 && account.id === accountId ? purchase : undefined;
+    const reserved = ledgerFor(account).allocations.get(goalId) ?? 0;
+    const release = reserved - (entry?.paise ?? 0);
+    if (!entry && release <= 0) return account;
+    if (account.transactions.length + Number(!!entry) + Number(release > 0) > transactionLimit) throw new Error("Statement limit");
+    const transactions = [...account.transactions];
+    if (entry) transactions.push(entry);
+    if (release > 0) transactions.push({
+      ...purchase, id: `${purchase.id}-release`, kind: "release", paise: release, note: "",
+    });
+    const updated = { ...account, transactions };
+    ledgerFor(updated);
+    return updated;
+  });
 }
 
 export function statementCsv(account: SavingsAccount, labels: Record<TransactionKind, string>) {

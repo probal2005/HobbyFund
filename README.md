@@ -78,6 +78,10 @@ After signing in, you can explicitly save a browser workspace to the cloud or lo
 
 ## Savings accounts
 
-Create Bank savings, Cash, or Digital wallet accounts to track money manually. Deposits and withdrawals update the running balance. Allocating money increases the linked product’s funding and reduces available funds. Release an allocation to make it available again, or record a purchase to deduct it from the account. Goal contributions recorded on the Savings page are separate from account allocations.
+Create Bank savings, UPI, Cash, or Digital wallet accounts to track money manually. Deposits and withdrawals update the running balance. Allocating money increases the linked product’s funding and reduces available funds. Release an allocation to make it available again, or record a purchase to deduct it from the account. Goal contributions recorded on the Savings page are separate from account allocations.
 
 Download a CSV in Savings accounts. JSON workspace backups also include your accounts and transaction history.
+
+The Overview and Wishlist estimate affordability using funds available in one account, including that account’s reservations for the specific product. Marking a goal as purchased records the remaining cost in the selected account and releases any unused reservations for that product. Empty accounts can be deleted. Accounts with transaction history can be archived once their balance reaches zero, and their statements remain available.
+
+Wishlist items support photo uploads. HobbyFund resizes uploads and saves them in browser storage. HTTPS image links and image metadata from supported storefronts can fill the product image. Storefronts may block the lookup or omit an image, in which case a photo can be uploaded manually.

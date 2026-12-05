@@ -7,14 +7,16 @@ import { calendarDate, contributionsFor, remainingFor, statusOf, type HobbyItem,
 type Props = {
   items: HobbyItem[];
   accounts: SavingsAccount[];
-  onDeposit: (accountId: string, entry: Transaction) => void;
+  onDeposit: (accountId: string, entry: Transaction) => boolean;
   language: Language;
   money: (amount: number) => string;
   onAdd: () => void;
+  purchaseGap: (item: HobbyItem) => number;
+  onPurchase: (id: number) => void;
   onSavings: (id: number) => void;
 };
 
-export default function Overview({ items, accounts, onDeposit, language, money, onAdd, onSavings }: Props) {
+export default function Overview({ items, accounts, onDeposit, language, money, purchaseGap, onPurchase, onAdd, onSavings }: Props) {
   const t = (en: string, bn: string) => language === "bn" ? bn : en;
   const [depositOpen, setDepositOpen] = useState(false);
   const [depositError, setDepositError] = useState("");
@@ -23,7 +25,7 @@ export default function Overview({ items, accounts, onDeposit, language, money, 
   const balance = accountRows.reduce((sum, { ledger }) => sum + ledger.balance, 0);
   const available = accountRows.reduce((sum, { ledger }) => sum + ledger.available, 0);
   const depositAccounts = accountRows.filter(({ account, ledger }) =>
-    account.transactions.length < transactionLimit && ledger.balance < ledgerLimit);
+    account.archived !== true && account.transactions.length < transactionLimit && ledger.balance < ledgerLimit);
 
   function deposit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -35,10 +37,13 @@ export default function Overview({ items, accounts, onDeposit, language, money, 
       setDepositError(t("Enter a valid deposit amount within the account limit.", "অ্যাকাউন্টের সীমার মধ্যে বৈধ জমার পরিমাণ লিখুন।"));
       return;
     }
-    onDeposit(selected.account.id, {
+    if (!onDeposit(selected.account.id, {
       id: crypto.randomUUID(), kind: "deposit", paise, date: calendarDate(),
       note: String(data.get("note") ?? "").trim(),
-    });
+    })) {
+      setDepositError(t("Could not save this deposit. Reload and try again.", "সংরক্ষণ করা যায়নি। পৃষ্ঠা রিলোড করে আবার চেষ্টা করুন।"));
+      return;
+    }
     event.currentTarget.reset();
     setDepositError("");
     setDepositNotice(t(`${money(paise / 100)} deposited into ${selected.account.name}.`, `${selected.account.name} অ্যাকাউন্টে ${money(paise / 100)} জমা হয়েছে।`));
@@ -49,7 +54,11 @@ export default function Overview({ items, accounts, onDeposit, language, money, 
   const target = active.reduce((total, item) => total + item.price, 0);
   const remaining = active.reduce((total, item) => total + remainingFor(item), 0);
   const progress = target > 0 ? Math.round(((target - remaining) / target) * 100) : 0;
-  const ready = active.filter((item) => remainingFor(item) === 0).length;
+  const ready = active.filter((item) => purchaseGap(item) === 0);
+  const purchases = accounts.flatMap((account) => account.transactions
+    .filter((entry) => entry.kind === "purchase")
+    .map((entry) => ({ ...entry, accountName: account.name })))
+    .reverse().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
   const today = calendarDate();
   const reminders = active.filter((item) => item.reminder && remainingFor(item) > 0)
     .sort((left, right) => (left.reminder?.due ?? "").localeCompare(right.reminder?.due ?? ""));
@@ -62,7 +71,7 @@ export default function Overview({ items, accounts, onDeposit, language, money, 
   const stats = [
     { label: t("Active goals", "সক্রিয় লক্ষ্য"), value: active.length, Icon: Target, color: "lilac" },
     { label: t("Still to save", "আরও জমাতে হবে"), value: money(remaining), Icon: Wallet, color: "amber" },
-    { label: t("Ready to buy", "কেনার জন্য প্রস্তুত"), value: ready, Icon: Check, color: "mint" },
+    { label: t("Ready to buy", "কেনার জন্য প্রস্তুত"), value: ready.length, Icon: Check, color: "mint" },
     { label: t("Reminders due", "বাকি অনুস্মারক"), value: reminders.filter((item) => (item.reminder?.due ?? "") <= today).length, Icon: CalendarClock, color: "blue" },
   ];
 
@@ -95,6 +104,7 @@ export default function Overview({ items, accounts, onDeposit, language, money, 
           <div className="min-w-0">
             <h2 id="deposit-balance" className="text-sm font-semibold text-[#acafc3]">{t("Savings account balance", "সঞ্চয় অ্যাকাউন্টের ব্যালেন্স")}</h2>
             <p className="mt-2 break-words text-3xl font-semibold tracking-tight">{money(balance / 100)}</p>
+            <p className="mt-1 text-sm text-[#acafc3]">{t("Reserved", "বরাদ্দ")} <strong>{money((balance - available) / 100)}</strong></p>
             <p className="mt-1 text-sm text-[#acafc3]">{t("Available to allocate", "বরাদ্দের জন্য উপলব্ধ")} <strong>{money(available / 100)}</strong></p>
           </div>
           {depositAccounts.length > 0 ? (
@@ -138,6 +148,29 @@ export default function Overview({ items, accounts, onDeposit, language, money, 
           </div>
         ))}
       </section>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <section className="panel rounded-2xl p-5">
+          <h2 className="text-lg font-semibold">{t("You can buy now", "এখন কিনতে পারবেন")}</h2>
+          {!ready.length && <p className="mt-3 text-sm text-[#acafc3]">{t("Fund a savings account to see which active goals you can afford.", "কোন পণ্য কিনতে পারবেন জানতে সঞ্চয় অ্যাকাউন্টে টাকা যোগ করুন।")}</p>}
+          <ul className="mt-2 divide-y divide-white/10">
+            {ready.map((item) => <li className="flex flex-wrap items-center justify-between gap-2 py-3" key={item.id}>
+              <Link className="dashboard-link" to={`/wishlist?goal=${item.id}`}>{item.name}</Link>
+              <button className="planner-button" onClick={() => onPurchase(item.id)}>{t("Mark as purchased", "কেনা সম্পন্ন করুন")}</button>
+            </li>)}
+          </ul>
+        </section>
+        <section className="panel rounded-2xl p-5">
+          <h2 className="text-lg font-semibold">{t("Recent purchases", "সাম্প্রতিক কেনাকাটা")}</h2>
+          {!purchases.length && <p className="mt-3 text-sm text-[#acafc3]">{t("No purchases recorded yet.", "এখনো কোনো কেনাকাটা নথিভুক্ত হয়নি।")}</p>}
+          <ul className="mt-2 divide-y divide-white/10">
+            {purchases.map((entry) => <li key={entry.id} className="flex flex-wrap justify-between gap-2 py-3 text-sm">
+              <div><p>{entry.goalName}</p><p className="text-xs text-[#acafc3]">{entry.accountName} · {entry.date}</p></div>
+              <strong>{money(entry.paise / 100)}</strong>
+            </li>)}
+          </ul>
+        </section>
+      </div>
 
       <div className="grid gap-4 xl:grid-cols-[1.25fr_1fr]">
         <section className="panel rounded-2xl p-5 sm:p-6">

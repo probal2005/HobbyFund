@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   Bell,
   ExternalLink,
@@ -17,8 +17,10 @@ import {
 import { Link, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 
 import Overview from "./Overview";
+import CompletePurchase from "./CompletePurchase";
+import ProductImageField from "./ProductImageField";
 import AccountsPage from "./AccountsPage";
-import { fundingByGoal, ledgerFor, type Transaction } from "./accounts";
+import { completeAccountPurchase, fundingByGoal, ledgerFor, purchaseCapacity, transactionLimit, type Transaction } from "./accounts";
 import GoalHistory from "./GoalHistory";
 import CloudSync from "./CloudSync";
 import PlannerPanel, { BackupPanel, ReminderPanel } from "./PlannerPanel";
@@ -202,7 +204,17 @@ function App() {
   const content = useRef<HTMLDivElement>(null);
   const menuTrigger = useRef<HTMLButtonElement>(null);
   const previousPath = useRef(location.pathname);
-  const [workspace] = useState(readWorkspace);
+  const storageVersion = useRef<string | null>(null);
+  const damagedStorage = useRef(false);
+  const [workspace] = useState(() => {
+    try {
+      storageVersion.current = localStorage.getItem(storageKey);
+      if (storageVersion.current !== null) parseWorkspace(JSON.parse(storageVersion.current));
+    } catch {
+      damagedStorage.current = true;
+    }
+    return readWorkspace();
+  });
   const [language, setLanguage] = useState(workspace.language);
   const [items, setItems] = useState(workspace.items);
   const [accounts, setAccounts] = useState(workspace.accounts ?? []);
@@ -222,6 +234,10 @@ function App() {
   const [goalStatus, setGoalStatus] = useState<GoalStatus>("active");
   const [cadence, setCadence] = useState<Cadence>("off");
   const [newLink, setNewLink] = useState("");
+  const [newImage, setNewImage] = useState("");
+  const [purchasing, setPurchasing] = useState<number | null>(null);
+  const [purchaseNotice, setPurchaseNotice] = useState("");
+  const purchaseLock = useRef(false);
   const [storageError, setStorageError] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const [search, setSearch] = useState("");
@@ -233,15 +249,28 @@ function App() {
   const t = copy[language];
   const bn = language === "bn";
 
-  useEffect(() => {
-    document.documentElement.lang = language;
+  const saveWorkspace = useCallback((next: Workspace) => {
     try {
-      localStorage.setItem(storageKey, JSON.stringify({ items, language, budget, accounts, seedless: true }));
+      const current = localStorage.getItem(storageKey);
+      if (damagedStorage.current || current !== storageVersion.current) {
+        setStorageError(true);
+        return false;
+      }
+      const encoded = JSON.stringify({ ...next, seedless: true });
+      if (encoded !== current) localStorage.setItem(storageKey, encoded);
+      storageVersion.current = encoded;
       setStorageError(false);
+      return true;
     } catch {
       setStorageError(true);
+      return false;
     }
-  }, [items, language, budget, accounts]);
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.lang = language;
+    saveWorkspace({ items, language, budget, accounts });
+  }, [items, language, budget, accounts, saveWorkspace]);
 
   useEffect(() => {
     if (showAdd) dialog.current?.showModal();
@@ -258,6 +287,7 @@ function App() {
     setCadence(item?.reminder?.cadence ?? "off");
     setNewCategory(item?.category ?? "Photography");
     setNewLink(item?.link ?? "");
+    setNewImage(item?.image ?? "");
     setShowAdd(true);
   }
 
@@ -323,6 +353,7 @@ function App() {
         ? editing.reminder
         : { cadence, due: nextReminder(calendarDate(), cadence) },
       link,
+      image: newImage || undefined,
       tint: editing?.tint ?? "from-violet-500/20 to-indigo-500/5",
     };
     setItems((current) => editing
@@ -338,6 +369,12 @@ function App() {
   }
 
   function restoreWorkspace(restored: Workspace) {
+    try {
+      storageVersion.current = localStorage.getItem(storageKey);
+      damagedStorage.current = false;
+    } catch {
+      setStorageError(true);
+    }
     setItems(restored.items);
     setLanguage(restored.language);
     setBudget(restored.budget);
@@ -345,16 +382,66 @@ function App() {
   }
 
   function recordTransaction(accountId: string, entry: Transaction) {
-    setAccounts((current) => current.map((account) => {
-      if (account.id !== accountId) return account;
-      const updated = { ...account, transactions: [...account.transactions, entry] };
-      try {
-        ledgerFor(updated);
-        return updated;
-      } catch {
-        return account;
-      }
+    const account = accounts.find(({ id }) => id === accountId);
+    if (!account || account.archived || account.transactions.length >= transactionLimit) return false;
+    const updated = { ...account, transactions: [...account.transactions, entry] };
+    try {
+      ledgerFor(updated);
+      const next = accounts.map((current) => current.id === accountId ? updated : current);
+      if (!saveWorkspace({ items, language, budget, accounts: next })) return false;
+      setAccounts(next);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function manageAccount(accountId: string, action: "delete" | "archive" | "restore") {
+    setAccounts((current) => current.flatMap((account) => {
+      if (account.id !== accountId) return [account];
+      if (action === "delete") return account.transactions.length === 0 ? [] : [account];
+      if (action === "archive" && ledgerFor(account).balance !== 0) return [account];
+      return [{ ...account, archived: action === "archive" }];
     }));
+  }
+
+  const purchaseGoal = items.find((item) => item.id === purchasing);
+  function purchaseDue(item: HobbyItem) {
+    return Math.max(0, cents(item.price) - (funding.get(item.id)?.spent ?? 0));
+  }
+  function purchaseGap(item: HobbyItem) {
+    return Math.max(0, purchaseDue(item) - Math.max(0, ...accounts.map((account) => purchaseCapacity(account, item.id))));
+  }
+  function openPurchase(id: number) {
+    purchaseLock.current = false;
+    setPurchaseNotice("");
+    setPurchasing(id);
+  }
+  function finishPurchase(accountId: string) {
+    if (!purchaseGoal || statusOf(purchaseGoal) === "purchased" || purchaseLock.current) return false;
+    const paise = purchaseDue(purchaseGoal);
+    try {
+      purchaseLock.current = true;
+      const purchase = {
+        id: crypto.randomUUID(), kind: "purchase" as const, paise, date: calendarDate(),
+        note: "", goalId: purchaseGoal.id, goalName: purchaseGoal.name,
+      };
+      const next = completeAccountPurchase(accounts, accountId, purchase);
+      const nextItems = items.map((item) => item.id === purchaseGoal.id
+        ? { ...item, status: "purchased" as const, reminder: undefined } : item);
+      if (!saveWorkspace({ items: nextItems, accounts: next, budget, language })) {
+        purchaseLock.current = false;
+        return false;
+      }
+      setAccounts(next);
+      setItems(nextItems);
+      setFilter("purchased");
+      setPurchaseNotice(bn ? `${purchaseGoal.name} কেনা হয়েছে।` : `${purchaseGoal.name} marked as purchased.`);
+      return true;
+    } catch {
+      purchaseLock.current = false;
+      return false;
+    }
   }
 
   const historyGoal = history && items.find((goal) => goal.id === history.id);
@@ -485,9 +572,10 @@ function App() {
         </header>
 
         <main ref={content} tabIndex={-1} className="mx-auto max-w-[1450px] space-y-7 px-4 py-6 outline-none sm:px-8 sm:py-9">
+          {purchaseNotice && <p role="status" className="text-sm text-emerald-200">{purchaseNotice}</p>}
           <Routes>
             <Route path="/" element={<Overview items={fundedItems} accounts={accounts} onDeposit={recordTransaction} language={language} money={formatMoney}
-              onAdd={() => openForm()} onSavings={(id) => setHistory({ id, mode: "savings" })} />} />
+              purchaseGap={purchaseGap} onPurchase={openPurchase} onAdd={() => openForm()} onSavings={(id) => setHistory({ id, mode: "savings" })} />} />
             <Route path="/wishlist" element={
               <section className="space-y-4">
             <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
@@ -528,6 +616,8 @@ function App() {
                   <WishlistCard
                     key={item.id}
                     item={item}
+                    purchaseGap={purchaseGap(item)}
+                    onPurchase={() => openPurchase(item.id)}
                     reservedAmount={(funding.get(item.id)?.reserved ?? 0) / 100}
                     currency={currency}
                     language={language}
@@ -563,7 +653,7 @@ function App() {
               </div>
             } />
             <Route path="/accounts" element={<AccountsPage key={linkedGoal?.id ?? "all-accounts"} goalId={linkedGoal?.id} items={items} accounts={accounts} language={language}
-              money={formatMoney} onCreate={(account) => setAccounts((current) => [...current, account])} onRecord={recordTransaction} />} />
+              money={formatMoney} onManage={manageAccount} onCreate={(account) => setAccounts((current) => [...current, account])} onRecord={recordTransaction} />} />
             <Route path="/planner" element={<>
               {pageHeading(bn ? "বাজেট পরিকল্পনা" : "Budget planner", bn ? "সক্রিয় লক্ষ্যগুলোর মধ্যে মাসিক বাজেট ভাগ করুন।" : "Split your monthly budget across the goals you’re working toward.")}
               <PlannerPanel workspace={{ ...workspaceData, items: fundedItems }} money={formatMoney} onBudget={setBudget} onChangeGoal={changeGoal} />
@@ -585,11 +675,13 @@ function App() {
 
           <footer className="flex flex-col justify-between gap-3 border-t border-white/[0.07] py-5 text-xs text-[#777b91] sm:flex-row sm:items-center">
             <span>© 2026 HobbyFund · {bn ? "স্বপ্ন দেখুন। সঞ্চয় করুন।" : "Dream it. Save it."}</span>
-            {storageError && <p role="alert">{bn ? "পরিবর্তন সংরক্ষণ করা যায়নি।" : "Changes could not be saved in this browser."}</p>}
+            {storageError && <p role="alert">{bn ? "পরিবর্তন সংরক্ষণ করা যায়নি। অন্য ট্যাবে পরিবর্তন হলে পৃষ্ঠা রিলোড করুন। সংরক্ষিত তথ্য নষ্ট হলে ব্যাকআপ ফিরিয়ে আনুন।" : "Changes could not be saved. If another tab made changes, reload. If saved data is damaged, restore a backup."}</p>}
           </footer>
         </main>
       </div>
 
+      {purchaseGoal && <CompletePurchase goal={purchaseGoal} due={purchaseDue(purchaseGoal)} accounts={accounts}
+        bn={bn} money={formatMoney} onComplete={finishPurchase} onClose={() => setPurchasing(null)} />}
       {history && historyGoal && <GoalHistory key={history.id} item={historyGoal} bengali={bn} money={formatMoney}
         initialMode={history.mode} accountFunding={funding.get(history.id)} onClose={() => setHistory(null)} onUpdate={(update) => changeGoal(history.id, update)} />}
       {showAdd && (
@@ -669,8 +761,8 @@ function App() {
                 </select>
               </label>
               <label>{bn ? "অবস্থা" : "Status"}
-                <select className="planner-input" value={goalStatus} onChange={(event) => setGoalStatus(event.target.value as GoalStatus)}>
-                  {statuses.map((option) => <option key={option} value={option}>{statusNames[option][bn ? 1 : 0]}</option>)}
+                <select className="planner-input" disabled={editing?.status === "purchased"} value={goalStatus} onChange={(event) => setGoalStatus(event.target.value as GoalStatus)}>
+                  {statuses.filter((option) => option !== "purchased" || editing?.status === "purchased").map((option) => <option key={option} value={option}>{statusNames[option][bn ? 1 : 0]}</option>)}
                 </select>
               </label>
               <label>{bn ? "অনুস্মারক" : "Reminder"}
@@ -684,6 +776,7 @@ function App() {
               <input type="url" pattern="https?://.+" value={newLink} onChange={(event) => { event.target.setCustomValidity(""); setNewLink(event.target.value); }}
                 className="mt-2 w-full rounded-xl border border-white/10 bg-black/20 p-3" />
             </label>
+            <ProductImageField key={editing?.id ?? "new"} link={newLink} image={newImage} onImage={setNewImage} bn={bn} />
             {editing && !!funding.get(editing.id)?.reserved && <p className="mb-4 text-sm text-[#acafc3]">
               {bn ? "মুছতে হলে আগে অ্যাকাউন্টের বরাদ্দ ফেরত দিন।" : "Release the account allocation before deleting this goal."}
             </p>}
@@ -718,6 +811,8 @@ function App() {
 function WishlistCard({
   item,
   reservedAmount,
+  purchaseGap,
+  onPurchase,
   currency,
   language,
   onEdit,
@@ -725,6 +820,8 @@ function WishlistCard({
 }: {
   item: HobbyItem;
   reservedAmount: number;
+  purchaseGap: number;
+  onPurchase: () => void;
   currency: string;
   language: Language;
   onEdit: () => void;
@@ -741,8 +838,8 @@ function WishlistCard({
   const ready = item.saved >= item.price;
   const weekly = weeklyNeed(item, calendarDate());
   const labels = {
-    en: { saved: "Saved", remaining: "remaining", ready: "Ready to buy", buy: "View item", high: "High", medium: "Medium", low: "Low" },
-    bn: { saved: "জমা", remaining: "বাকি", ready: "কেনার জন্য প্রস্তুত", buy: "আইটেম দেখো", high: "উচ্চ", medium: "মাঝারি", low: "কম" },
+    en: { saved: "Saved", remaining: "remaining", ready: "Fully funded", buy: "View item", high: "High", medium: "Medium", low: "Low" },
+    bn: { saved: "জমা", remaining: "বাকি", ready: "পুরো টাকা সঞ্চিত", buy: "আইটেম দেখো", high: "উচ্চ", medium: "মাঝারি", low: "কম" },
   }[language];
 
   return (
@@ -754,11 +851,14 @@ function WishlistCard({
         <div className="relative flex h-24 w-24 items-center justify-center rounded-3xl border border-white/10 bg-black/20 text-5xl shadow-xl backdrop-blur-sm transition duration-300 group-hover:scale-105">
           {item.emoji}
         </div>
-        <span className="absolute left-4 top-4 rounded-lg border border-white/[0.08] bg-[#10111b]/75 px-2.5 py-1.5 text-[10px] text-[#d0cee1] backdrop-blur">
+        {item.image && <img key={item.image} src={item.image} alt="" loading="lazy" referrerPolicy="no-referrer"
+          className="absolute inset-0 h-full w-full bg-[#111320] object-contain"
+          onError={(event) => { event.currentTarget.hidden = true; }} />}
+        <span className="absolute left-4 top-4 z-10 rounded-lg border border-white/[0.08] bg-[#10111b]/75 px-2.5 py-1.5 text-[10px] text-[#d0cee1] backdrop-blur">
           {language === "bn" ? categoryNames[item.category] : item.category}
         </span>
         <span
-          className={`absolute right-4 top-4 rounded-lg px-2.5 py-1.5 text-[10px] ${
+          className={`absolute right-4 top-4 z-10 rounded-lg px-2.5 py-1.5 text-[10px] ${
             ready
               ? "border border-emerald-400/20 bg-emerald-400/10 text-emerald-300"
               : "border border-white/[0.08] bg-black/20 text-[#c4c4d3]"
@@ -804,6 +904,13 @@ function WishlistCard({
         {item.targetDate && <p className="mt-3 text-xs text-violet-200">
           {item.targetDate}{weekly !== null && ` · ${money(weekly)} ${language === "bn" ? "প্রতি সপ্তাহে" : "per week"}`}
         </p>}
+        {statusOf(item) !== "purchased" && <div className="mt-4 space-y-2">
+          <p className={purchaseGap === 0 ? "text-sm text-emerald-200" : "text-sm text-[#acafc3]"}>
+            {purchaseGap === 0 ? (language === "bn" ? "কিনতে পারবেন" : "You can buy this")
+              : (language === "bn" ? `একটি অ্যাকাউন্টে আরও ${money(purchaseGap / 100)} লাগবে` : `${money(purchaseGap / 100)} more needed in one account`)}
+          </p>
+          {purchaseGap === 0 && <button className="dashboard-action" onClick={onPurchase}>{language === "bn" ? "কেনা সম্পন্ন করুন" : "Mark as purchased"}</button>}
+        </div>}
         <div className="mt-4 flex flex-wrap gap-2">
           <button className="planner-button planner-primary" onClick={() => onHistory("savings")}>{language === "bn" ? "সঞ্চয় যোগ করুন" : "Add savings"}</button>
           <Link className="planner-button" to={`/savings?goal=${item.id}`}>{language === "bn" ? "সঞ্চয়ের ইতিহাস" : "Savings history"}</Link>
