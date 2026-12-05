@@ -12,7 +12,7 @@
 
 [Open HobbyFund](https://hobbyfund.vercel.app)
 
-Add, edit, or delete wishlist items and update how much you have saved toward each target. HobbyFund stores your wishlist and language preference in the current browser. Clearing site data resets the workspace. Accounts and cross-device sync are outside this release.
+Add, edit, or delete wishlist items and update how much you have saved toward each target. HobbyFund stores your wishlist and language preference in the current browser. Clearing site data resets the workspace. You can export your data or use optional account sync when the deployment has it enabled.
 
 ## Run the frontend
 
@@ -48,3 +48,18 @@ With local debug enabled, `GET http://127.0.0.1:8001/api/health/` returns HTTP 2
 ## Deployment
 
 Vercel builds the Vite app from the `frontend` directory. Production builds come from the GitHub `main` branch.
+
+## Planning and backups
+
+- Record dated contributions and edit or delete entries from each goal's savings history. Existing saved totals carry forward as opening balances.
+- Set a purchase date, priority, and goal status. The planner shows the savings needed per week and estimates funding time using monthly allocations.
+- Set a monthly budget and assign an amount to each active goal. The planner shows the budget left or the amount over budget.
+- Set weekly or monthly reminders, mark them done, or snooze for a day. Reminders appear in the browser when you open HobbyFund. Import the optional calendar file into your calendar app for alerts away from the website.
+- Log observed product prices and compare the latest two observations. You can apply the latest recorded price to the goal.
+- Export or restore a JSON backup from the planner.
+
+## Enable optional account sync
+
+HobbyFund runs in browser-only mode until a dedicated Supabase project is configured. Apply the SQL migration under `supabase/migrations`, and enable email magic-link sign-in. Set the Supabase Site URL and allowed redirect URLs to the HobbyFund origins you control. Provide `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in the Vercel project or in `frontend/.env.local` for development. Rebuild the frontend after configuring these values.
+
+After signing in, you can explicitly save a browser workspace to the cloud or load your last saved copy. Export a backup before replacing either copy if you have changes on both devices.

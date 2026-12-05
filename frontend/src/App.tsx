@@ -17,19 +17,10 @@ import {
   X,
 } from "lucide-react";
 
-type Language = "en" | "bn";
-
-type HobbyItem = {
-  id: number;
-  name: string;
-  category: string;
-  emoji: string;
-  price: number;
-  saved: number;
-  priority: "High" | "Medium" | "Low";
-  link: string;
-  tint: string;
-};
+import GoalHistory from "./GoalHistory";
+import CloudSync from "./CloudSync";
+import PlannerPanel from "./PlannerPanel";
+import { calendarDate, cadences, nextReminder, parseWorkspace, priorities, safeLink, statusOf, statuses, weeklyNeed, type Cadence, type GoalStatus, type HobbyItem, type Language, type Workspace } from "./planner";
 
 const initialItems: HobbyItem[] = [
   {
@@ -172,18 +163,22 @@ const categoryNames: Record<string, string> = {
 
 const storageKey = "hobbyfund-v1";
 
-function readWorkspace(): { items: HobbyItem[]; language: Language } {
+function readWorkspace(): Workspace {
   try {
     const saved = localStorage.getItem(storageKey);
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      if (Array.isArray(parsed?.items) && ["en", "bn"].includes(parsed.language)) return parsed;
-    }
+    if (saved) return parseWorkspace(JSON.parse(saved));
   } catch {
-    return { items: initialItems, language: "en" };
+    // Keep the dashboard usable when storage is unavailable or unreadable.
   }
-  return { items: initialItems, language: "en" };
+  return { items: initialItems, language: "en", budget: 0 };
 }
+
+const statusNames = {
+  active: ["Active", "সক্রিয়"],
+  paused: ["Paused", "স্থগিত"],
+  purchased: ["Purchased", "কেনা হয়েছে"],
+  archived: ["Archived", "সংরক্ষিত"],
+} as const;
 
 function App() {
   const [workspace] = useState(readWorkspace);
@@ -191,7 +186,14 @@ function App() {
   const [items, setItems] = useState(workspace.items);
   const currency = "INR";
   const [editing, setEditing] = useState<HobbyItem | null>(null);
-  const [newSaved, setNewSaved] = useState("0");
+  const [budget, setBudget] = useState(workspace.budget);
+  const [filter, setFilter] = useState<GoalStatus>("active");
+  const [history, setHistory] = useState<{ id: number; mode: "savings" | "prices" } | null>(null);
+  const [targetDate, setTargetDate] = useState("");
+  const [allocation, setAllocation] = useState("0");
+  const [priority, setPriority] = useState<HobbyItem["priority"]>("Medium");
+  const [goalStatus, setGoalStatus] = useState<GoalStatus>("active");
+  const [cadence, setCadence] = useState<Cadence>("off");
   const [newLink, setNewLink] = useState("");
   const [storageError, setStorageError] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -207,12 +209,12 @@ function App() {
   useEffect(() => {
     document.documentElement.lang = language;
     try {
-      localStorage.setItem(storageKey, JSON.stringify({ items, language }));
+      localStorage.setItem(storageKey, JSON.stringify({ items, language, budget }));
       setStorageError(false);
     } catch {
       setStorageError(true);
     }
-  }, [items, language]);
+  }, [items, language, budget]);
 
   useEffect(() => {
     if (showAdd) dialog.current?.showModal();
@@ -222,7 +224,11 @@ function App() {
     setEditing(item);
     setNewName(item?.name ?? "");
     setNewPrice(item ? String(item.price) : "");
-    setNewSaved(item ? String(item.saved) : "0");
+    setTargetDate(item?.targetDate ?? "");
+    setAllocation(String(item?.allocation ?? 0));
+    setPriority(item?.priority ?? "Medium");
+    setGoalStatus(item ? statusOf(item) : "active");
+    setCadence(item?.reminder?.cadence ?? "off");
     setNewCategory(item?.category ?? "Photography");
     setNewLink(item?.link ?? "");
     setShowAdd(true);
@@ -235,20 +241,21 @@ function App() {
       minimumFractionDigits: 0,
     }).format(amount);
 
-  const totalSaved = items.reduce((sum, item) => sum + Math.round(item.saved * 100), 0) / 100;
-  const totalTarget = items.reduce((sum, item) => sum + Math.round(item.price * 100), 0) / 100;
-  const readyItems = items.filter((item) => item.saved >= item.price);
-  const remaining = items.reduce((sum, item) => sum + Math.max(0, Math.round((item.price - item.saved) * 100)), 0) / 100;
+  const activeItems = items.filter((item) => statusOf(item) === "active");
+  const totalSaved = activeItems.reduce((sum, item) => sum + Math.round(item.saved * 100), 0) / 100;
+  const totalTarget = activeItems.reduce((sum, item) => sum + Math.round(item.price * 100), 0) / 100;
+  const readyItems = activeItems.filter((item) => item.saved >= item.price);
+  const remaining = activeItems.reduce((sum, item) => sum + Math.max(0, Math.round((item.price - item.saved) * 100)), 0) / 100;
   const overallProgress = totalTarget > 0 ? ((totalTarget - remaining) / totalTarget) * 100 : 0;
 
   const filteredItems = useMemo(
     () =>
       items.filter((item) =>
-        `${item.name} ${item.category} ${categoryNames[item.category] ?? ""}`
+        statusOf(item) === filter && `${item.name} ${item.category} ${categoryNames[item.category] ?? ""}`
           .toLowerCase()
           .includes(search.toLowerCase()),
       ),
-    [items, search],
+    [items, search, filter],
   );
 
   function addItem(event: FormEvent<HTMLFormElement>) {
@@ -265,31 +272,56 @@ function App() {
       Other: "✨",
     };
 
-    const saved = Number(newSaved);
-    const link = newLink.trim();
-    if (!Number.isFinite(saved) || saved < 0 || (link && !/^https?:\/\//i.test(link))) return;
+    const link = safeLink(newLink.trim());
+    if (newLink.trim() && !link) {
+      const input = event.currentTarget.querySelector<HTMLInputElement>('input[type="url"]');
+      input?.setCustomValidity(bn ? "একটি বৈধ পণ্যের লিংক লিখুন।" : "Enter a valid product URL.");
+      input?.reportValidity();
+      return;
+    }
 
     const item: HobbyItem = {
+      ...editing,
       id: editing?.id ?? Math.max(0, ...items.map(({ id }) => id)) + 1,
       name: newName.trim(),
       category: newCategory,
       emoji: emojiByCategory[newCategory] ?? "✨",
       price,
-      saved,
-      priority: editing?.priority ?? "Medium",
+      saved: editing?.saved ?? 0,
+      priority,
+      status: goalStatus,
+      targetDate,
+      allocation: Number(allocation),
+      reminder: cadence === "off" ? undefined : editing?.reminder?.cadence === cadence
+        ? editing.reminder
+        : { cadence, due: nextReminder(calendarDate(), cadence) },
       link,
       tint: editing?.tint ?? "from-violet-500/20 to-indigo-500/5",
     };
     setItems((current) => editing
       ? current.map((entry) => entry.id === editing.id ? item : entry)
       : [...current, item]);
+    setFilter(goalStatus);
     dialog.current?.close();
   }
+
+  function changeGoal(id: number, update: (goal: HobbyItem) => HobbyItem) {
+    setItems((current) => current.map((goal) => goal.id === id ? update(goal) : goal));
+  }
+
+  function restoreWorkspace(restored: Workspace) {
+    setItems(restored.items);
+    setLanguage(restored.language);
+    setBudget(restored.budget);
+  }
+
+  const historyGoal = history && items.find((goal) => goal.id === history.id);
 
   const navItems = [
     { label: t.overview, icon: LayoutDashboard, target: "overview" },
     { label: t.wishlist, icon: Gift, target: "wishlist" },
     { label: t.savings, icon: Wallet, target: "savings" },
+    { label: bn ? "পরিকল্পনা" : "Planner", icon: Target, target: "planner" },
   ];
 
   return (
@@ -384,7 +416,7 @@ function App() {
         </header>
 
         <div className="mx-auto max-w-[1450px] space-y-7 px-5 py-8 sm:px-8 sm:py-10">
-          <section className="fade-in flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
+          <section className="planner-hero fade-in flex flex-col justify-between gap-5 rounded-3xl p-6 sm:flex-row sm:items-end sm:p-8">
             <div>
               <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-violet-400/20 bg-violet-400/[0.07] px-3 py-1.5 text-xs text-violet-300">
                 <Sparkles size={13} /> {bn ? "আপনার স্বপ্নের পরিকল্পনা" : "YOUR PERSONAL DREAM SPACE"}
@@ -415,7 +447,7 @@ function App() {
             />
             <StatCard
               title={t.goals}
-              value={String(items.length)}
+              value={String(activeItems.length)}
               subtitle={bn ? "আপনার উইশলিস্টের আইটেম" : "Items in your wishlist"}
               icon={<Target size={19} />}
               color="blue"
@@ -496,9 +528,9 @@ function App() {
 
             <div className="panel rounded-2xl p-5 sm:p-6">
               <h2 className="mb-4 text-sm font-semibold">{bn ? "আইটেম অনুযায়ী সঞ্চয়" : "Savings by item"}</h2>
-              {items.length ? (
+              {activeItems.length ? (
                 <ul className="space-y-2">
-                  {items.map((item) => (
+                  {activeItems.map((item) => (
                     <li key={item.id} className="flex justify-between gap-3 text-sm">
                       <button className="min-w-0 truncate text-left text-violet-300" onClick={() => openForm(item)}>{item.name}</button>
                       <span className="shrink-0">{formatMoney(item.saved)}</span>
@@ -536,6 +568,10 @@ function App() {
               </label>
             </div>
 
+            <div className="flex flex-wrap gap-2" aria-label={bn ? "লক্ষ্যের অবস্থা" : "Goal status filter"}>
+              {statuses.map((status) => <button key={status} className="planner-button" aria-pressed={filter === status}
+                onClick={() => setFilter(status)}>{statusNames[status][bn ? 1 : 0]}</button>)}
+            </div>
             {filteredItems.length === 0 ? (
               <div className="panel rounded-2xl p-10 text-center text-sm text-[#9699ab]">
                 {t.noResults}
@@ -549,11 +585,17 @@ function App() {
                     currency={currency}
                     language={language}
                     onEdit={() => openForm(item)}
+                    onHistory={(mode) => setHistory({ id: item.id, mode })}
                   />
                 ))}
               </div>
             )}
           </section>
+
+          <PlannerPanel workspace={{ items, language, budget }} money={formatMoney} onBudget={setBudget}
+            onChangeGoal={changeGoal} onRestore={restoreWorkspace} />
+
+          <CloudSync workspace={{ items, language, budget }} onRestore={restoreWorkspace} />
 
           <footer className="flex flex-col justify-between gap-3 border-t border-white/[0.07] py-5 text-xs text-[#777b91] sm:flex-row sm:items-center">
             <span>© 2026 HobbyFund · {bn ? "স্বপ্ন দেখুন। সঞ্চয় করুন।" : "Dream it. Save it."}</span>
@@ -562,6 +604,8 @@ function App() {
         </div>
       </main>
 
+      {history && historyGoal && <GoalHistory key={history.id} item={historyGoal} bengali={bn} money={formatMoney}
+        initialMode={history.mode} onClose={() => setHistory(null)} onUpdate={(update) => changeGoal(history.id, update)} />}
       {showAdd && (
         <dialog ref={dialog} aria-labelledby="item-form-title" onClose={() => setShowAdd(false)}
           className="panel m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-md overflow-auto rounded-2xl p-6 text-white backdrop:bg-black/70">
@@ -626,15 +670,32 @@ function App() {
               </select>
             </label>
 
-            <label className="mb-4 block text-sm">
-              {bn ? "জমা হয়েছে" : "Saved amount"}
-              <input type="number" min="0" max="1000000000000" step="0.01" required value={newSaved}
-                onChange={(event) => setNewSaved(event.target.value)}
-                className="mt-2 w-full rounded-xl border border-white/10 bg-black/20 p-3" />
-            </label>
+            <div className="mb-4 grid gap-3 sm:grid-cols-2">
+              <label>{bn ? "লক্ষ্যের তারিখ" : "Target date"}
+                <input className="planner-input" type="date" value={targetDate} onChange={(event) => setTargetDate(event.target.value)} />
+              </label>
+              <label>{bn ? "মাসিক বরাদ্দ" : "Monthly allocation"}
+                <input className="planner-input" type="number" min="0" max="1000000000000" step="0.01" value={allocation} onChange={(event) => setAllocation(event.target.value)} />
+              </label>
+              <label>{bn ? "অগ্রাধিকার" : "Priority"}
+                <select className="planner-input" value={priority} onChange={(event) => setPriority(event.target.value as HobbyItem["priority"])}>
+                  {priorities.map((option, index) => <option key={option} value={option}>{bn ? ["উচ্চ", "মাঝারি", "কম"][index] : option}</option>)}
+                </select>
+              </label>
+              <label>{bn ? "অবস্থা" : "Status"}
+                <select className="planner-input" value={goalStatus} onChange={(event) => setGoalStatus(event.target.value as GoalStatus)}>
+                  {statuses.map((option) => <option key={option} value={option}>{statusNames[option][bn ? 1 : 0]}</option>)}
+                </select>
+              </label>
+              <label>{bn ? "অনুস্মারক" : "Reminder"}
+                <select className="planner-input" value={cadence} onChange={(event) => setCadence(event.target.value as Cadence)}>
+                  {cadences.map((option, index) => <option key={option} value={option}>{(bn ? ["বন্ধ", "সাপ্তাহিক", "মাসিক"] : ["Off", "Weekly", "Monthly"])[index]}</option>)}
+                </select>
+              </label>
+            </div>
             <label className="mb-6 block text-sm">
               {bn ? "পণ্যের লিংক (ঐচ্ছিক)" : "Product link (optional)"}
-              <input type="url" pattern="https?://.+" value={newLink} onChange={(event) => setNewLink(event.target.value)}
+              <input type="url" pattern="https?://.+" value={newLink} onChange={(event) => { event.target.setCustomValidity(""); setNewLink(event.target.value); }}
                 className="mt-2 w-full rounded-xl border border-white/10 bg-black/20 p-3" />
             </label>
             {editing && <button type="button" className="mb-4 text-sm text-rose-300" onClick={() => {
@@ -709,11 +770,13 @@ function WishlistCard({
   currency,
   language,
   onEdit,
+  onHistory,
 }: {
   item: HobbyItem;
   currency: string;
   language: Language;
   onEdit: () => void;
+  onHistory: (mode: "savings" | "prices") => void;
 }) {
   const money = (amount: number) =>
     new Intl.NumberFormat(language === "bn" ? "bn-BD" : "en-IN", {
@@ -724,6 +787,7 @@ function WishlistCard({
 
   const funded = Math.min(100, (item.saved / item.price) * 100);
   const ready = item.saved >= item.price;
+  const weekly = weeklyNeed(item, calendarDate());
   const labels = {
     en: { saved: "Saved", remaining: "remaining", ready: "Ready to buy", buy: "View item", high: "High", medium: "Medium", low: "Low" },
     bn: { saved: "জমা", remaining: "বাকি", ready: "কেনার জন্য প্রস্তুত", buy: "আইটেম দেখো", high: "উচ্চ", medium: "মাঝারি", low: "কম" },
@@ -780,6 +844,14 @@ function WishlistCard({
           <span>
             {ready ? labels.ready : money(Math.max(0, item.price - item.saved))}
           </span>
+        </div>
+
+        {item.targetDate && <p className="mt-3 text-xs text-violet-200">
+          {item.targetDate}{weekly !== null && ` · ${money(weekly)} ${language === "bn" ? "প্রতি সপ্তাহে" : "per week"}`}
+        </p>}
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button className="planner-button planner-primary" onClick={() => onHistory("savings")}>{language === "bn" ? "সঞ্চয় যোগ করুন" : "Add savings"}</button>
+          <button className="planner-button" onClick={() => onHistory("prices")}>{language === "bn" ? "মূল্যের ইতিহাস" : "Price history"}</button>
         </div>
 
         <div className="mt-4 flex items-center justify-between gap-2 border-t border-white/[0.07] pt-4">
