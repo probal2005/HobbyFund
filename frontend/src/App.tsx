@@ -483,7 +483,7 @@ function App() {
 
         <main ref={content} tabIndex={-1} className="mx-auto max-w-[1450px] space-y-7 px-4 py-6 outline-none sm:px-8 sm:py-9">
           <Routes>
-            <Route path="/" element={<Overview items={fundedItems} language={language} money={formatMoney}
+            <Route path="/" element={<Overview items={fundedItems} accounts={accounts} onDeposit={recordTransaction} language={language} money={formatMoney}
               onAdd={() => openForm()} onSavings={(id) => setHistory({ id, mode: "savings" })} />} />
             <Route path="/wishlist" element={
               <section className="space-y-4">
