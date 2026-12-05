@@ -90,14 +90,14 @@ export default function CloudSync({ workspace, onRestore }: Props) {
 
   return (
     <section id="sync" className="panel scroll-mt-24 rounded-2xl p-5">
-      <h2 className="flex items-center gap-2 text-lg font-semibold"><Cloud size={20} className="text-violet-300" />{t("Account sync", "অ্যাকাউন্ট সিঙ্ক")}</h2>
-      {!client && <p className="mt-2 text-sm text-[#aeb0c4]">{t("Cloud sync is unavailable on this deployment. Use the backup tools to move your workspace between devices.", "এই সাইটে ক্লাউড সিঙ্ক চালু নেই। ডিভাইস বদলাতে ব্যাকআপ ব্যবহার করুন।")}</p>}
+      <h2 className="flex items-center gap-2 text-lg font-semibold"><Cloud size={20} className="text-spruce" />{t("Account sync", "অ্যাকাউন্ট সিঙ্ক")}</h2>
+      {!client && <p className="mt-2 text-sm text-muted">{t("Cloud sync is unavailable on this deployment. Use the backup tools to move your workspace between devices.", "এই সাইটে ক্লাউড সিঙ্ক চালু নেই। ডিভাইস বদলাতে ব্যাকআপ ব্যবহার করুন।")}</p>}
       {client && !session && <form className="mt-3 flex flex-wrap items-end gap-2" onSubmit={emailLink}>
         <label className="w-full text-sm sm:w-auto">{t("Email", "ইমেইল")}<input className="planner-input" name="email" type="email" autoComplete="email" required /></label>
         <button className="planner-button planner-primary" disabled={busy}>{t("Email me a sign-in link", "সাইন-ইন লিংক পাঠান")}</button>
       </form>}
       {client && session && <>
-        <p className="mt-2 text-sm text-[#aeb0c4]">{session.user.email}</p>
+        <p className="mt-2 text-sm text-muted">{session.user.email}</p>
         <div className="mt-3 flex flex-wrap gap-2">
           <button className="planner-button planner-primary" disabled={busy || revision === null} onClick={() => void sync("upload")}>{t("Save browser copy to cloud", "ব্রাউজারের কপি ক্লাউডে রাখুন")}</button>
           <button className="planner-button" disabled={busy} onClick={() => void sync("download")}>{t("Load cloud copy", "ক্লাউড কপি লোড করুন")}</button>
@@ -116,7 +116,7 @@ export default function CloudSync({ workspace, onRestore }: Props) {
           }}>{t("Sign out", "সাইন আউট")}</button>
         </div>
       </>}
-      {message && <p role="status" className="mt-3 text-sm text-violet-200">{message}</p>}
+      {message && <p role="status" className="mt-3 text-sm text-spruce">{message}</p>}
     </section>
   );
 }

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { Download, Landmark } from "lucide-react";
+import { ChevronDown, Download, Landmark } from "lucide-react";
 import { accountLimit, accountTypes, amountToPaise, fundingByGoal, ledgerFor, ledgerLimit, statementCsv, transactionKinds, transactionLimit, type AccountType, type SavingsAccount, type Transaction, type TransactionKind } from "./accounts";
 import { calendarDate, cents, statusOf, type HobbyItem, type Language } from "./planner";
 import { downloadFile } from "./PlannerPanel";
@@ -28,6 +28,7 @@ export default function AccountsPage({ accounts, goalId, items, language, money,
     const ledger = ledgerFor(account);
     return kind === "reserve" ? ledger.available > 0 : goalId !== undefined && (ledger.allocations.get(goalId) ?? 0) > 0;
   })?.id ?? "");
+  const [createOpen, setCreateOpen] = useState(accounts.length === 0);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const account = accounts.find(({ id }) => id === selected) ?? accounts[0];
@@ -55,6 +56,7 @@ export default function AccountsPage({ accounts, goalId, items, language, money,
     const id = crypto.randomUUID();
     onCreate({ id, name, type, transactions: [] });
     setSelected(id);
+    setCreateOpen(false);
     setKind("deposit");
     setError("");
     setMessage(t("Account created.", "অ্যাকাউন্ট তৈরি হয়েছে।"));
@@ -96,7 +98,7 @@ export default function AccountsPage({ accounts, goalId, items, language, money,
     <div className="space-y-5">
       <div>
         <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{t("Savings accounts", "সঞ্চয় অ্যাকাউন্ট")}</h1>
-        <p className="mt-2 text-sm leading-6 text-[#acafc3]">{t("Track your money manually and reserve it for wishlist products.", "টাকার হিসাব রাখুন এবং উইশলিস্টের পণ্যের জন্য বরাদ্দ করুন।")}</p>
+        <p className="mt-2 text-sm leading-6 text-muted">{t("Track your money manually and reserve it for wishlist products.", "টাকার হিসাব রাখুন এবং উইশলিস্টের পণ্যের জন্য বরাদ্দ করুন।")}</p>
       </div>
       {linkedGoal && <div className="panel flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl p-4 text-sm">
         <strong className="break-words">{linkedGoal.name}</strong>
@@ -107,19 +109,7 @@ export default function AccountsPage({ accounts, goalId, items, language, money,
           {t("Allocate to this product", "এই পণ্যের জন্য বরাদ্দ")}
         </button>}
       </div>}
-      <div className="grid gap-4 xl:grid-cols-[1fr_1.5fr]">
-        <section className="panel rounded-2xl p-5">
-          <h2 className="flex items-center gap-2 text-lg font-semibold"><Landmark aria-hidden="true" size={19} />{t("Create account", "অ্যাকাউন্ট তৈরি করুন")}</h2>
-          <form className="mt-4 space-y-3" onSubmit={create}>
-            <label className="block text-sm">{t("Account name", "অ্যাকাউন্টের নাম")}
-              <input className="planner-input" name="name" maxLength={80} required />
-            </label>
-            <label className="block text-sm">{t("Account type", "অ্যাকাউন্টের ধরন")}
-              <select className="planner-input" name="type">{accountTypes.map((option) => <option key={option} value={option}>{typeLabels[option]}</option>)}</select>
-            </label>
-            <button className="dashboard-action" disabled={accounts.length >= accountLimit}>{t("Add account", "অ্যাকাউন্ট যোগ করুন")}</button>
-          </form>
-        </section>
+      <div className={account ? "grid gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]" : "max-w-lg"}>
         {account && ledger && <section className="panel min-w-0 rounded-2xl p-5">
           <h2 className="text-lg font-semibold">{t("Account balances", "অ্যাকাউন্টের ব্যালেন্স")}</h2>
           <label className="mt-3 block text-sm">{t("Select an account", "অ্যাকাউন্ট বাছুন")}
@@ -132,8 +122,8 @@ export default function AccountsPage({ accounts, goalId, items, language, money,
               [t("Balance", "ব্যালেন্স"), ledger.balance],
               [t("Reserved for products", "পণ্যের জন্য বরাদ্দ"), ledger.reserved],
               [t("Available to allocate", "বরাদ্দের জন্য উপলব্ধ"), ledger.available],
-            ].map(([label, value]) => <div key={label} className="rounded-xl bg-white/5 p-3">
-              <dt className="text-xs text-[#acafc3]">{label}</dt><dd className="mt-1 break-words text-lg font-semibold">{money(Number(value) / 100)}</dd>
+            ].map(([label, value]) => <div key={label} className="rounded-xl border border-line bg-subtle p-3">
+              <dt className="text-xs text-muted">{label}</dt><dd className="mt-1 break-words text-lg font-semibold">{money(Number(value) / 100)}</dd>
             </div>)}
           </dl>
           <div className="mt-4 flex flex-wrap gap-2">
@@ -143,8 +133,20 @@ export default function AccountsPage({ accounts, goalId, items, language, money,
             {account.archived ? <button className="planner-button" onClick={() => onManage(account.id, "restore")}>{t("Restore account", "অ্যাকাউন্ট ফিরিয়ে আনুন")}</button>
               : account.transactions.length > 0 && ledger.balance === 0 && <button className="planner-button" onClick={() => onManage(account.id, "archive")}>{t("Archive account", "অ্যাকাউন্ট আর্কাইভ করুন")}</button>}
           </div>
-          {!account.archived && account.transactions.length > 0 && ledger.balance > 0 && <p className="mt-2 text-xs text-[#acafc3]">{t("Reach a zero balance before archiving.", "আর্কাইভ করতে আগে ব্যালেন্স শূন্য করুন।")}</p>}
+          {!account.archived && account.transactions.length > 0 && ledger.balance > 0 && <p className="mt-2 text-xs text-muted">{t("Reach a zero balance before archiving.", "আর্কাইভ করতে আগে ব্যালেন্স শূন্য করুন।")}</p>}
         </section>}
+        <details className="panel self-start rounded-2xl p-5" open={createOpen || !account} onToggle={(event) => setCreateOpen(event.currentTarget.open)}>
+          <summary className="flex cursor-pointer list-none items-center gap-2 font-semibold"><Landmark aria-hidden="true" size={18} />{t("Create account", "অ্যাকাউন্ট তৈরি করুন")}<ChevronDown aria-hidden="true" className="ml-auto" size={16} /></summary>
+          <form className="mt-4 space-y-3" onSubmit={create}>
+            <label className="block text-sm">{t("Account name", "অ্যাকাউন্টের নাম")}
+              <input className="planner-input" name="name" maxLength={80} required />
+            </label>
+            <label className="block text-sm">{t("Account type", "অ্যাকাউন্টের ধরন")}
+              <select className="planner-input" name="type">{accountTypes.map((option) => <option key={option} value={option}>{typeLabels[option]}</option>)}</select>
+            </label>
+            <button className="dashboard-action" disabled={accounts.length >= accountLimit}>{t("Add account", "অ্যাকাউন্ট যোগ করুন")}</button>
+          </form>
+        </details>
       </div>
       {account && ledger && <>
         {!account.archived && <section className="panel rounded-2xl p-5">
@@ -167,10 +169,10 @@ export default function AccountsPage({ accounts, goalId, items, language, money,
             <label className="text-sm">{t("Description (optional)", "বিবরণ (ঐচ্ছিক)")}
               <input className="planner-input" name="note" maxLength={280} />
             </label>
-            {linked && goals.length === 0 && <p className="text-sm text-[#acafc3] sm:col-span-2">{t("No eligible wishlist products for this transaction.", "এই লেনদেনের জন্য কোনো পণ্য নেই।")}</p>}
+            {linked && goals.length === 0 && <p className="text-sm text-muted sm:col-span-2">{t("No eligible wishlist products for this transaction.", "এই লেনদেনের জন্য কোনো পণ্য নেই।")}</p>}
             <div className="sm:col-span-2"><button className="dashboard-action" disabled={linked && goals.length === 0}>{t("Save transaction", "লেনদেন সংরক্ষণ করুন")}</button></div>
           </form>
-          {error && <p role="alert" className="mt-3 text-sm text-rose-200">{error}</p>}
+          {error && <p role="alert" className="mt-3 text-sm text-rose-800">{error}</p>}
         </section>}
         <section className="panel min-w-0 rounded-2xl p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -181,23 +183,23 @@ export default function AccountsPage({ accounts, goalId, items, language, money,
           </div>
           {ledger.rows.length ? <div className="mt-4 overflow-x-auto" tabIndex={0} role="region" aria-label={t("Transactions", "লেনদেন")}>
             <table className="w-full whitespace-nowrap text-left text-sm">
-              <thead className="text-[#acafc3]"><tr>
+              <thead className="text-muted"><tr>
                 {[t("Date", "তারিখ"), t("Transaction", "লেনদেন"), t("Deposit", "জমা"), t("Withdrawal", "উত্তোলন"), t("Balance", "ব্যালেন্স"), t("Reserved", "বরাদ্দ"), t("Available", "উপলব্ধ")].map((label) => <th className="px-3 py-2 font-medium" scope="col" key={label}>{label}</th>)}
               </tr></thead>
-              <tbody className="divide-y divide-white/10">
+              <tbody className="divide-y divide-line">
                 {[...ledger.rows].reverse().map(({ entry, deposit, withdrawal, balance, reserved, available }) => <tr key={entry.id}>
                   <td className="px-3 py-3"><time dateTime={entry.date}>{entry.date}</time></td>
                   <td className="max-w-56 whitespace-normal break-words px-3 py-3">{labels[entry.kind]}{entry.goalName && (items.some(({ id }) => id === entry.goalId)
                     ? <Link className="dashboard-link block text-xs" to={`/wishlist?goal=${entry.goalId}`}>{entry.goalName}</Link>
-                    : <span className="block text-xs text-[#acafc3]">{entry.goalName}</span>)}{entry.note && <span className="block text-xs text-[#acafc3]">{entry.note}</span>}</td>
+                    : <span className="block text-xs text-muted">{entry.goalName}</span>)}{entry.note && <span className="block text-xs text-muted">{entry.note}</span>}</td>
                   {[deposit, withdrawal, balance, reserved, available].map((value, index) => <td key={index} className="px-3 py-3">{value || index > 1 ? money(value / 100) : "—"}</td>)}
                 </tr>)}
               </tbody>
             </table>
-          </div> : <p className="mt-4 text-sm text-[#acafc3]">{t("No transactions yet.", "এখনো কোনো লেনদেন নেই।")}</p>}
+          </div> : <p className="mt-4 text-sm text-muted">{t("No transactions yet.", "এখনো কোনো লেনদেন নেই।")}</p>}
         </section>
       </>}
-      <p role="status" className="text-sm text-emerald-200">{message}</p>
+      <p role="status" className="text-sm text-spruce">{message}</p>
     </div>
   );
 }

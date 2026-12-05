@@ -80,6 +80,6 @@ export default function ProductImageField({ link, image, onImage, bn }: {
         onImage(""); setLoading(false);
       }}>{t("Remove image", "ছবি সরান")}</button>
     </div>}
-    <p role="status" className="text-xs text-[#acafc3]">{loading && !image ? t("Looking up product image…", "পণ্যের ছবি খোঁজা হচ্ছে…") : notice || t("Supported store links can fill the image automatically.", "সমর্থিত দোকানের লিংক থেকে ছবি স্বয়ংক্রিয়ভাবে যোগ হতে পারে।")}</p>
+    <p role="status" className="text-xs text-muted">{loading && !image ? t("Looking up product image…", "পণ্যের ছবি খোঁজা হচ্ছে…") : notice || t("Supported store links can fill the image automatically.", "সমর্থিত দোকানের লিংক থেকে ছবি স্বয়ংক্রিয়ভাবে যোগ হতে পারে।")}</p>
   </div>;
 }

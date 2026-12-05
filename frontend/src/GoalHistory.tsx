@@ -57,7 +57,7 @@ export default function GoalHistory({ item, bengali, initialMode, accountFunding
   }
 
   return (
-    <dialog ref={dialog} onClose={onClose} aria-labelledby="history-title" className="panel m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-auto rounded-2xl p-6 text-white backdrop:bg-black/70">
+    <dialog ref={dialog} onClose={onClose} aria-labelledby="history-title" className="panel m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-auto rounded-2xl p-6 text-ink backdrop:bg-ink/55">
       <div className="mb-4 flex items-start justify-between gap-3">
         <h2 id="history-title" className="text-xl font-semibold">{item.name}</h2>
         <button className="planner-button" onClick={() => dialog.current?.close()}>{t("Close", "বন্ধ করুন")}</button>
@@ -67,13 +67,13 @@ export default function GoalHistory({ item, bengali, initialMode, accountFunding
         <button className="planner-button" aria-pressed={!savings} onClick={() => { setMode("prices"); reset(); }}>{t("Price history", "মূল্যের ইতিহাস")}</button>
       </div>
       {savings && accountFunding && (accountFunding.reserved > 0 || accountFunding.spent > 0) && (
-        <div className="mb-4 rounded-lg bg-white/5 p-3 text-sm">
+        <div className="mb-4 rounded-lg bg-subtle p-3 text-sm">
           <p>{t("Reserved from accounts", "অ্যাকাউন্ট থেকে বরাদ্দ")} <strong>{money(accountFunding.reserved / 100)}</strong></p>
           <p>{t("Spent from accounts", "অ্যাকাউন্ট থেকে ব্যয়")} <strong>{money(accountFunding.spent / 100)}</strong></p>
           <Link to={`/accounts?goal=${item.id}`} className="dashboard-link mt-2" onClick={onClose}>{t("Manage account allocations", "অ্যাকাউন্টের বরাদ্দ পরিচালনা করুন")}</Link>
         </div>
       )}
-      {priceDifference !== null && !savings && <p className="mb-4 text-sm text-violet-200">{t("Latest price change", "সর্বশেষ মূল্য পরিবর্তন")} {priceDifference > 0 ? "+" : ""}{money(priceDifference)}</p>}
+      {priceDifference !== null && !savings && <p className="mb-4 text-sm text-spruce">{t("Latest price change", "সর্বশেষ মূল্য পরিবর্তন")} {priceDifference > 0 ? "+" : ""}{money(priceDifference)}</p>}
       {!savings && sorted[0] && sorted[0].amount !== item.price && (
         <button className="planner-button mb-4" onClick={() => {
           if (window.confirm(t("Update the goal to the latest observed price?", "সর্বশেষ দাম দিয়ে লক্ষ্য বদলাবেন?"))) {
@@ -97,12 +97,12 @@ export default function GoalHistory({ item, bengali, initialMode, accountFunding
           {editing && <button type="button" className="planner-button" onClick={reset}>{t("Cancel edit", "সম্পাদনা বাতিল")}</button>}
         </div>
       </form>
-      <ul className="mt-5 divide-y divide-white/10">
+      <ul className="mt-5 divide-y divide-line">
         {sorted.map((entry) => (
           <li key={entry.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
             <div className="min-w-0 break-words">
-              <p>{money(entry.amount)} <span className="text-sm text-[#aeb0c4]">{entry.date || t("Opening balance", "প্রারম্ভিক সঞ্চয়")}</span></p>
-              {entry.note && <p className="text-sm text-[#aeb0c4]">{entry.note}</p>}
+              <p>{money(entry.amount)} <span className="text-sm text-muted">{entry.date || t("Opening balance", "প্রারম্ভিক সঞ্চয়")}</span></p>
+              {entry.note && <p className="text-sm text-muted">{entry.note}</p>}
             </div>
             <div className="flex gap-2">
               <button className="planner-button" onClick={() => { setEditing(entry); setAmount(String(entry.amount)); setDate(entry.date || calendarDate()); setNote(entry.note); }}>{t("Edit entry", "এন্ট্রি সম্পাদনা")}</button>
@@ -116,7 +116,7 @@ export default function GoalHistory({ item, bengali, initialMode, accountFunding
           </li>
         ))}
       </ul>
-      {entries.length === 0 && <p className="mt-4 text-sm text-[#aeb0c4]">{t("No entries yet.", "এখনো কোনো এন্ট্রি নেই।")}</p>}
+      {entries.length === 0 && <p className="mt-4 text-sm text-muted">{t("No entries yet.", "এখনো কোনো এন্ট্রি নেই।")}</p>}
     </dialog>
   );
 }

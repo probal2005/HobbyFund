@@ -45,7 +45,7 @@ export default function PlannerPanel({ workspace, money, onBudget, onChangeGoal 
 
   return (
     <div className="panel rounded-2xl p-5">
-      <h2 className="flex items-center gap-2 font-semibold"><Wallet size={18} className="text-violet-300" />{t("Monthly hobby budget", "মাসিক শখের বাজেট")}</h2>
+      <h2 className="flex items-center gap-2 font-semibold"><Wallet size={18} className="text-spruce" />{t("Monthly hobby budget", "মাসিক শখের বাজেট")}</h2>
       <form className="mt-4 flex max-w-md flex-wrap items-end gap-2" onSubmit={(event) => {
         event.preventDefault();
         const value = Number(new FormData(event.currentTarget).get("budget"));
@@ -58,7 +58,7 @@ export default function PlannerPanel({ workspace, money, onBudget, onChangeGoal 
       </form>
       <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-sm">
         <p>{t("Allocated", "বরাদ্দ")} <strong>{money(allocated)}</strong></p>
-        <p className={balance < 0 ? "text-rose-300" : "text-emerald-300"}>{balance < 0 ? t("Over budget", "বাজেটের অতিরিক্ত") : t("Unallocated", "অবরাদ্দ")} <strong>{money(Math.abs(balance))}</strong></p>
+        <p className={balance < 0 ? "text-rose-800" : "text-spruce"}>{balance < 0 ? t("Over budget", "বাজেটের অতিরিক্ত") : t("Unallocated", "অবরাদ্দ")} <strong>{money(Math.abs(balance))}</strong></p>
         <p>{t("Needed this week", "এই সপ্তাহে প্রয়োজন")} <strong>{money(weekly)}</strong></p>
       </div>
       {active.length > 0 && <ul className="mt-4 space-y-2 text-sm">
@@ -67,9 +67,9 @@ export default function PlannerPanel({ workspace, money, onBudget, onChangeGoal 
           const allocation = item.allocation ?? 0;
           const months = allocation > 0 ? Math.ceil(cents(remainingFor(item)) / cents(allocation)) : null;
           return (
-            <li key={item.id} className="flex flex-wrap justify-between gap-x-3 rounded-lg bg-white/5 p-2">
+            <li key={item.id} className="flex flex-wrap justify-between gap-x-3 rounded-lg bg-subtle p-2">
               <Link className="dashboard-link min-w-0 break-words" to={`/wishlist?goal=${item.id}`}>{item.name}</Link>
-              <span className="text-[#c0c1d6]">
+              <span className="text-muted">
                 {money(allocation)} {t("/ month", "/ মাস")}
                 {months !== null && ` · ${months} ${t("months to fund", "মাস লাগবে")}`}
                 {weeks !== null && ` · ${money(weeks)} ${t("needed / week", "প্রয়োজন / সপ্তাহ")}`}
@@ -102,14 +102,14 @@ export function ReminderPanel({ workspace, onChangeGoal }: Pick<PlannerProps, "w
 
   return (
     <div className="panel rounded-2xl p-5">
-      <h2 className="flex items-center gap-2 font-semibold"><CalendarClock size={18} className="text-violet-300" />{t("Savings reminders", "সঞ্চয়ের অনুস্মারক")}</h2>
-      <p className="mt-2 text-sm text-[#aeb0c4]">{t("Set a reminder in a goal. Download its calendar event for alerts outside HobbyFund.", "লক্ষ্যে অনুস্মারক সেট করুন। HobbyFund-এর বাইরে সতর্কতার জন্য ক্যালেন্ডার ইভেন্ট নামান।")}</p>
-      {reminders.length === 0 && <p className="mt-6 text-sm text-[#aeb0c4]">{t("No active reminders.", "কোনো সক্রিয় অনুস্মারক নেই।")}{" "}
+      <h2 className="flex items-center gap-2 font-semibold"><CalendarClock size={18} className="text-spruce" />{t("Savings reminders", "সঞ্চয়ের অনুস্মারক")}</h2>
+      <p className="mt-2 text-sm text-muted">{t("Set a reminder in a goal. Download its calendar event for alerts outside HobbyFund.", "লক্ষ্যে অনুস্মারক সেট করুন। HobbyFund-এর বাইরে সতর্কতার জন্য ক্যালেন্ডার ইভেন্ট নামান।")}</p>
+      {reminders.length === 0 && <p className="mt-6 text-sm text-muted">{t("No active reminders.", "কোনো সক্রিয় অনুস্মারক নেই।")}{" "}
         <Link className="dashboard-link" to="/wishlist">{t("Open wishlist", "উইশলিস্ট খুলুন")}</Link></p>}
       <ul className="mt-3 space-y-2">
         {reminders.map((item) => (
-          <li key={item.id} className="rounded-lg bg-white/5 p-3">
-            <p className="text-sm font-medium break-words"><Link className="dashboard-link" to={`/wishlist?goal=${item.id}`}>{item.name}</Link> <span className="text-violet-200">{due.includes(item) ? t("· Due now", "· এখন প্রযোজ্য") : `· ${item.reminder?.due}`}</span></p>
+          <li key={item.id} className="rounded-lg bg-subtle p-3">
+            <p className="text-sm font-medium break-words"><Link className="dashboard-link" to={`/wishlist?goal=${item.id}`}>{item.name}</Link> <span className="text-spruce">{due.includes(item) ? t("· Due now", "· এখন প্রযোজ্য") : `· ${item.reminder?.due}`}</span></p>
             <div className="mt-2 flex flex-wrap gap-2">
               <button className="planner-button" onClick={() => onChangeGoal(item.id, (goal) => goal.reminder ? {
                 ...goal, reminder: { ...goal.reminder, due: nextReminder(today, goal.reminder.cadence) },
@@ -149,14 +149,14 @@ export function BackupPanel({ workspace, onRestore }: { workspace: Workspace; on
   return (
     <section className="panel space-y-4 rounded-2xl p-5">
       <h2 className="text-lg font-semibold">{t("Workspace backups", "কর্মক্ষেত্রের ব্যাকআপ")}</h2>
-      <p className="text-sm text-[#aeb0c4]">{t("Export your browser data or restore a saved copy.", "ব্রাউজারের তথ্য নামান অথবা সংরক্ষিত কপি ফিরিয়ে আনুন।")}</p>
+      <p className="text-sm text-muted">{t("Export your browser data or restore a saved copy.", "ব্রাউজারের তথ্য নামান অথবা সংরক্ষিত কপি ফিরিয়ে আনুন।")}</p>
         <div className="flex flex-wrap gap-2">
           <button className="planner-button" onClick={() => downloadFile(`hobbyfund-${today}.json`, JSON.stringify(workspace, null, 2), "application/json")}><Download size={16} />{t("Export backup", "ব্যাকআপ নামান")}</button>
           <label className="planner-button relative cursor-pointer focus-within:outline-2 focus-within:outline-violet-400"><Upload size={16} />{t("Restore backup", "ব্যাকআপ ফিরিয়ে আনুন")}
             <input type="file" className="sr-only" accept=".json,application/json" onChange={restore} />
           </label>
         </div>
-      <p role="status" className={notice ? "text-sm text-violet-200" : "sr-only"}>{notice}</p>
+      <p role="status" className={notice ? "text-sm text-spruce" : "sr-only"}>{notice}</p>
     </section>
   );
 }

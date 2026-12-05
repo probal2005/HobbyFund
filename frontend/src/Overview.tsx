@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { ArrowRight, CalendarClock, Check, CirclePlus, Target, Wallet } from "lucide-react";
+import { ArrowRight, CalendarClock, CirclePlus, Target, Wallet } from "lucide-react";
 import { Link } from "react-router-dom";
 import { amountToPaise, ledgerFor, ledgerLimit, transactionLimit, type SavingsAccount, type Transaction } from "./accounts";
 import { calendarDate, contributionsFor, remainingFor, statusOf, type HobbyItem, type Language } from "./planner";
@@ -71,41 +71,26 @@ export default function Overview({ items, accounts, onDeposit, language, money, 
   const stats = [
     { label: t("Active goals", "সক্রিয় লক্ষ্য"), value: active.length, Icon: Target, color: "lilac" },
     { label: t("Still to save", "আরও জমাতে হবে"), value: money(remaining), Icon: Wallet, color: "amber" },
-    { label: t("Ready to buy", "কেনার জন্য প্রস্তুত"), value: ready.length, Icon: Check, color: "mint" },
     { label: t("Reminders due", "বাকি অনুস্মারক"), value: reminders.filter((item) => (item.reminder?.due ?? "") <= today).length, Icon: CalendarClock, color: "blue" },
   ];
 
   return (
     <div className="space-y-6">
-      <section className="dashboard-hero">
-        <div className="relative z-10 min-w-0">
-          <h1 className="text-sm font-semibold text-[#ddd3fb]">{t("Savings overview", "সঞ্চয়ের সারসংক্ষেপ")}</h1>
-          <p className="mt-4 break-words text-4xl font-semibold tracking-tight sm:text-5xl">{money(saved)}</p>
-          <p className="mt-2 text-sm text-[#cbc3e0]">{t("Saved across active goals", "সক্রিয় লক্ষ্যগুলোর মোট সঞ্চয়")}</p>
-          <div className="mt-7 flex flex-wrap gap-3">
-            <button className="dashboard-action" onClick={onAdd}><CirclePlus size={17} />{t("Add wishlist item", "নতুন আইটেম যোগ")}</button>
-            {items.length || accounts.length ? (
-              <Link className="dashboard-secondary" to="/planner">{t("Plan my budget", "বাজেট পরিকল্পনা")}<ArrowRight size={16} /></Link>
-            ) : (
-              <Link className="dashboard-secondary" to="/accounts">{t("Add your first deposit", "প্রথম জমা যোগ করুন")}<ArrowRight size={16} /></Link>
-            )}
-          </div>
-        </div>
-        <div className="dashboard-progress">
-          <div className="dashboard-ring" style={{ backgroundImage: `conic-gradient(#b7f4dc ${progress}%, #ffffff26 0)` }}>
-            <div className="dashboard-ring-center"><strong>{progress}%</strong><span>{t("Funded", "সঞ্চিত")}</span></div>
-          </div>
-          <span className="text-center text-xs text-[#ddd3ef]">{t("Total target", "মোট লক্ষ্য")} <strong>{money(target)}</strong></span>
-        </div>
-      </section>
+      <header className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{t("Savings overview", "সঞ্চয়ের সারসংক্ষেপ")}</h1>
+        <button className="dashboard-action" onClick={onAdd}><CirclePlus size={17} />{t("Add wishlist item", "নতুন আইটেম যোগ")}</button>
+      </header>
 
-      <section className="panel rounded-2xl p-5 sm:p-6" aria-labelledby="deposit-balance">
+      <div className="grid gap-4 lg:grid-cols-[1.3fr_1fr]">
+        <section className="dashboard-hero" aria-labelledby="deposit-balance">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
-            <h2 id="deposit-balance" className="text-sm font-semibold text-[#acafc3]">{t("Savings account balance", "সঞ্চয় অ্যাকাউন্টের ব্যালেন্স")}</h2>
-            <p className="mt-2 break-words text-3xl font-semibold tracking-tight">{money(balance / 100)}</p>
-            <p className="mt-1 text-sm text-[#acafc3]">{t("Reserved", "বরাদ্দ")} <strong>{money((balance - available) / 100)}</strong></p>
-            <p className="mt-1 text-sm text-[#acafc3]">{t("Available to allocate", "বরাদ্দের জন্য উপলব্ধ")} <strong>{money(available / 100)}</strong></p>
+            <h2 id="deposit-balance" className="text-sm font-semibold text-[#d3e8db]">{t("Savings account balance", "সঞ্চয় অ্যাকাউন্টের ব্যালেন্স")}</h2>
+            <p className="mt-2 break-words text-4xl font-semibold tracking-tight tabular-nums sm:text-5xl">{money(balance / 100)}</p>
+            <dl className="mt-5 flex flex-wrap gap-x-7 gap-y-3 text-sm">
+              <div><dt className="text-[#d3e8db]">{t("Available to allocate", "বরাদ্দের জন্য উপলব্ধ")}</dt><dd className="mt-1 font-semibold">{money(available / 100)}</dd></div>
+              <div><dt className="text-[#d3e8db]">{t("Reserved", "বরাদ্দ")}</dt><dd className="mt-1 font-semibold">{money((balance - available) / 100)}</dd></div>
+            </dl>
           </div>
           {depositAccounts.length > 0 ? (
             <button className="dashboard-action" aria-expanded={depositOpen} aria-controls="overview-deposit"
@@ -113,12 +98,12 @@ export default function Overview({ items, accounts, onDeposit, language, money, 
               <CirclePlus size={17} />{depositOpen ? t("Close deposit form", "জমার ফর্ম বন্ধ করুন") : t("Add deposit", "জমা যোগ করুন")}
             </button>
           ) : (
-            <Link className="planner-button" to="/accounts">{accounts.length ? t("Manage accounts", "অ্যাকাউন্ট পরিচালনা করুন") : t("Create an account", "অ্যাকাউন্ট তৈরি করুন")}</Link>
+            <Link className="dashboard-secondary" to="/accounts">{accounts.length ? t("Manage accounts", "অ্যাকাউন্ট পরিচালনা করুন") : t("Add your first deposit", "প্রথম জমা যোগ করুন")}</Link>
           )}
         </div>
         <div id="overview-deposit" hidden={!depositOpen || !depositAccounts.length}>
           {depositOpen && depositAccounts.length > 0 && (
-            <form className="mt-4 grid gap-3 border-t border-white/10 pt-4 sm:grid-cols-2 xl:grid-cols-[1fr_1fr_1fr_auto]" onSubmit={deposit}>
+            <form className="mt-4 grid gap-3 border-t border-white/25 pt-4 text-white sm:grid-cols-2" onSubmit={deposit}>
               <div className="min-w-0 text-sm">
                 <label htmlFor="overview-deposit-account">{t("Account", "অ্যাকাউন্ট")}</label>
                 <select id="overview-deposit-account" className="planner-input" name="account" required>
@@ -135,42 +120,54 @@ export default function Overview({ items, accounts, onDeposit, language, money, 
             </form>
           )}
         </div>
-        {depositError && <p role="alert" className="mt-3 text-sm text-rose-200">{depositError}</p>}
-        {depositNotice && <p role="status" className="mt-3 break-words text-sm text-emerald-200">{depositNotice}</p>}
+        {depositError && <p role="alert" className="mt-3 text-sm text-[#fecaca]">{depositError}</p>}
+        {depositNotice && <p role="status" className="mt-3 break-words text-sm text-[#d9f6c6]">{depositNotice}</p>}
       </section>
 
-      <section aria-label={t("Goal metrics", "লক্ষ্যের পরিসংখ্যান")} className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <section className="panel flex flex-wrap items-center justify-between gap-4 rounded-2xl p-5 sm:p-7" aria-labelledby="goal-progress-title">
+          <div className="min-w-0">
+            <h2 id="goal-progress-title" className="text-sm font-semibold text-muted">{t("Wishlist funding", "উইশলিস্টের সঞ্চয়")}</h2>
+            <p className="mt-2 break-words text-3xl font-semibold tracking-tight tabular-nums">{money(saved)}</p>
+            <p className="mt-1 text-sm text-muted">{t("Total target", "মোট লক্ষ্য")} <strong>{money(target)}</strong></p>
+            <Link className="dashboard-link mt-4" to="/planner">{t("Plan my budget", "বাজেট পরিকল্পনা")}<ArrowRight size={16} /></Link>
+          </div>
+          <div className="dashboard-ring" style={{ backgroundImage: `conic-gradient(#4a875f ${progress}%, #e6ece6 0)` }}>
+            <div className="dashboard-ring-center"><strong>{progress}%</strong><span>{t("Funded", "সঞ্চিত")}</span></div>
+          </div>
+        </section>
+      </div>
+
+      <section aria-label={t("Goal metrics", "লক্ষ্যের পরিসংখ্যান")} className="grid grid-cols-3 gap-2 sm:gap-3">
         {stats.map(({ label, value, Icon, color }) => (
-          <div key={label} className="panel rounded-2xl p-4 sm:p-5">
+          <div key={label} className="panel flex min-w-0 flex-col items-start gap-2 rounded-xl p-2.5 sm:flex-row sm:items-center sm:gap-3 sm:p-4">
             <span className={`dashboard-icon dashboard-icon--${color}`}><Icon size={18} /></span>
-            <p className="mt-4 break-words text-xl font-semibold tracking-tight sm:text-2xl">{value}</p>
-            <p className="mt-1 text-xs text-[#acafc3] sm:text-sm">{label}</p>
+            <div className="min-w-0"><p className="break-words text-base font-semibold tracking-tight tabular-nums sm:text-xl">{value}</p>
+            <p className="text-xs text-muted sm:text-sm">{label}</p></div>
           </div>
         ))}
       </section>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <section className="panel rounded-2xl p-5">
+      {(ready.length > 0 || purchases.length > 0) && <div className={`grid gap-4 ${ready.length && purchases.length ? "lg:grid-cols-2" : ""}`}>
+        {ready.length > 0 && <section className="panel rounded-2xl p-5">
           <h2 className="text-lg font-semibold">{t("You can buy now", "এখন কিনতে পারবেন")}</h2>
-          {!ready.length && <p className="mt-3 text-sm text-[#acafc3]">{t("Fund a savings account to see which active goals you can afford.", "কোন পণ্য কিনতে পারবেন জানতে সঞ্চয় অ্যাকাউন্টে টাকা যোগ করুন।")}</p>}
-          <ul className="mt-2 divide-y divide-white/10">
+          <ul className="mt-2 divide-y divide-line">
             {ready.map((item) => <li className="flex flex-wrap items-center justify-between gap-2 py-3" key={item.id}>
-              <Link className="dashboard-link" to={`/wishlist?goal=${item.id}`}>{item.name}</Link>
+              <div><Link className="dashboard-link" to={`/wishlist?goal=${item.id}`}>{item.name}</Link>
+                <p className="mt-1 text-xs text-muted">{money(item.price)}</p></div>
               <button className="planner-button" onClick={() => onPurchase(item.id)}>{t("Mark as purchased", "কেনা সম্পন্ন করুন")}</button>
             </li>)}
           </ul>
-        </section>
-        <section className="panel rounded-2xl p-5">
+        </section>}
+        {purchases.length > 0 && <section className="panel rounded-2xl p-5">
           <h2 className="text-lg font-semibold">{t("Recent purchases", "সাম্প্রতিক কেনাকাটা")}</h2>
-          {!purchases.length && <p className="mt-3 text-sm text-[#acafc3]">{t("No purchases recorded yet.", "এখনো কোনো কেনাকাটা নথিভুক্ত হয়নি।")}</p>}
-          <ul className="mt-2 divide-y divide-white/10">
+          <ul className="mt-2 divide-y divide-line">
             {purchases.map((entry) => <li key={entry.id} className="flex flex-wrap justify-between gap-2 py-3 text-sm">
-              <div><p>{entry.goalName}</p><p className="text-xs text-[#acafc3]">{entry.accountName} · {entry.date}</p></div>
+              <div><p>{entry.goalName}</p><p className="text-xs text-muted">{entry.accountName} · {entry.date}</p></div>
               <strong>{money(entry.paise / 100)}</strong>
             </li>)}
           </ul>
-        </section>
-      </div>
+        </section>}
+      </div>}
 
       <div className="grid gap-4 xl:grid-cols-[1.25fr_1fr]">
         <section className="panel rounded-2xl p-5 sm:p-6">
@@ -178,11 +175,13 @@ export default function Overview({ items, accounts, onDeposit, language, money, 
             <h2 className="text-lg font-semibold">{t("Active goals", "সক্রিয় লক্ষ্য")}</h2>
             <Link className="dashboard-link" to="/wishlist">{t("Open wishlist", "উইশলিস্ট খুলুন")}<ArrowRight size={15} /></Link>
           </div>
-          {active.length === 0 && <p className="mt-5 text-sm text-[#acafc3]">{t("Add a wishlist item to start tracking a goal.", "লক্ষ্য শুরু করতে উইশলিস্টে আইটেম যোগ করুন।")}</p>}
-          <ul className="mt-3 divide-y divide-white/10">
+          {active.length === 0 && <p className="mt-5 text-sm text-muted">{t("Add a wishlist item to start tracking a goal.", "লক্ষ্য শুরু করতে উইশলিস্টে আইটেম যোগ করুন।")}</p>}
+          <ul className="mt-3 divide-y divide-line">
             {active.slice(0, 4).map((item) => (
               <li key={item.id} className="flex items-center gap-3 py-4">
-                <span aria-hidden="true" className="dashboard-icon dashboard-icon--lilac">{item.emoji}</span>
+                {item.image ? <img src={item.image} className="size-10 shrink-0 rounded-lg border border-line object-cover"
+                  referrerPolicy="no-referrer" alt="" loading="lazy" />
+                  : <span aria-hidden="true" className="dashboard-icon dashboard-icon--lilac">{item.emoji}</span>}
                 <div className="min-w-0 flex-1">
                   <Link className="dashboard-link block truncate" to={`/wishlist?goal=${item.id}`}>{item.name}</Link>
                   <progress className="dashboard-goal-progress mt-2" value={Math.min(item.saved, item.price)} max={item.price}
@@ -199,16 +198,16 @@ export default function Overview({ items, accounts, onDeposit, language, money, 
             <h2 className="text-lg font-semibold">{t("Recent savings", "সাম্প্রতিক সঞ্চয়")}</h2>
             <Link className="dashboard-link" to="/savings">{t("View savings", "সঞ্চয় দেখুন")}<ArrowRight size={15} /></Link>
           </div>
-          {activity.length === 0 && <p className="mt-5 text-sm text-[#acafc3]">{t("Recorded contributions will appear here.", "যোগ করা সঞ্চয় এখানে দেখা যাবে।")}</p>}
-          <ul className="mt-3 divide-y divide-white/10">
+          {activity.length === 0 && <p className="mt-5 text-sm text-muted">{t("Recorded contributions will appear here.", "যোগ করা সঞ্চয় এখানে দেখা যাবে।")}</p>}
+          <ul className="mt-3 divide-y divide-line">
             {activity.map((entry) => (
               <li key={`${entry.item.id}-${entry.id}`} className="flex items-center gap-3 py-4">
                 <span aria-hidden="true" className="dashboard-icon dashboard-icon--mint"><Wallet size={16} /></span>
                 <div className="min-w-0 flex-1">
                   <Link className="dashboard-link block truncate" to={`/savings?goal=${entry.item.id}`}>{entry.item.name}</Link>
-                  <time className="text-xs text-[#acafc3]" dateTime={entry.date}>{entry.date}</time>
+                  <time className="text-xs text-muted" dateTime={entry.date}>{entry.date}</time>
                 </div>
-                <strong className="break-all text-right text-sm text-emerald-200">+{money(entry.amount)}</strong>
+                <strong className="break-all text-right text-sm text-spruce">+{money(entry.amount)}</strong>
               </li>
             ))}
           </ul>
