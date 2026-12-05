@@ -12,6 +12,8 @@
 
 [Open HobbyFund](https://hobbyfund.vercel.app)
 
+New workspaces start without sample goals or money. Add your first deposit in Savings accounts.
+
 Add, edit, or delete wishlist items and update how much you have saved toward each target. HobbyFund stores your wishlist and language preference in the current browser. Clearing site data resets the workspace. You can export your data or use optional account sync when the deployment has it enabled.
 
 ## Workspace pages

@@ -43,7 +43,11 @@ export default function Overview({ items, language, money, onAdd, onSavings }: P
           <p className="mt-2 text-sm text-[#cbc3e0]">{t("Saved across active goals", "সক্রিয় লক্ষ্যগুলোর মোট সঞ্চয়")}</p>
           <div className="mt-7 flex flex-wrap gap-3">
             <button className="dashboard-action" onClick={onAdd}><CirclePlus size={17} />{t("Add wishlist item", "নতুন আইটেম যোগ")}</button>
-            <Link className="dashboard-secondary" to="/planner">{t("Plan my budget", "বাজেট পরিকল্পনা")}<ArrowRight size={16} /></Link>
+            {items.length ? (
+              <Link className="dashboard-secondary" to="/planner">{t("Plan my budget", "বাজেট পরিকল্পনা")}<ArrowRight size={16} /></Link>
+            ) : (
+              <Link className="dashboard-secondary" to="/accounts">{t("Add your first deposit", "প্রথম জমা যোগ করুন")}<ArrowRight size={16} /></Link>
+            )}
           </div>
         </div>
         <div className="dashboard-progress">

@@ -24,7 +24,7 @@ import CloudSync from "./CloudSync";
 import PlannerPanel, { BackupPanel, ReminderPanel } from "./PlannerPanel";
 import { calendarDate, cadences, cents, nextReminder, parseWorkspace, priorities, safeLink, statusOf, statuses, weeklyNeed, type Cadence, type GoalStatus, type HobbyItem, type Language, type Workspace } from "./planner";
 
-const initialItems: HobbyItem[] = [
+const legacyExamples: HobbyItem[] = [
   {
     id: 1,
     name: "Sony Alpha Camera",
@@ -168,11 +168,25 @@ const storageKey = "hobbyfund-v1";
 function readWorkspace(): Workspace {
   try {
     const saved = localStorage.getItem(storageKey);
-    if (saved) return parseWorkspace(JSON.parse(saved));
+    if (saved) {
+      const data = JSON.parse(saved);
+      const workspace = parseWorkspace(data);
+      if (data.seedless === true) return workspace;
+
+      const usedGoalIds = new Set(workspace.accounts?.flatMap((account) =>
+        account.transactions.map((entry) => entry.goalId)));
+      const items = workspace.items.filter((item) => {
+        if (usedGoalIds.has(item.id) || item.contributions !== undefined || item.prices?.length ||
+          item.targetDate || item.allocation || item.reminder || statusOf(item) !== "active") return true;
+        return !legacyExamples.some((example) =>
+          Object.entries(example).every(([key, value]) => item[key as keyof HobbyItem] === value));
+      });
+      return { ...workspace, items };
+    }
   } catch {
     // Keep the dashboard usable when storage is unavailable or unreadable.
   }
-  return { items: initialItems, language: "en", budget: 0 };
+  return { items: [], language: "en", budget: 0, accounts: [] };
 }
 
 const statusNames = {
@@ -222,7 +236,7 @@ function App() {
   useEffect(() => {
     document.documentElement.lang = language;
     try {
-      localStorage.setItem(storageKey, JSON.stringify({ items, language, budget, accounts }));
+      localStorage.setItem(storageKey, JSON.stringify({ items, language, budget, accounts, seedless: true }));
       setStorageError(false);
     } catch {
       setStorageError(true);
